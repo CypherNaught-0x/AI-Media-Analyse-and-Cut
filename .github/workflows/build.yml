@@ -49,8 +49,12 @@ jobs:
           "$RUNNER_TEMP/ffmpeg/bin/ffmpeg" -version | head -1
 
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
+        # Pinned: Rust 1.100's Cargo moved build-script output to
+        # build/<crate>/<hash>/, and ort-sys 2.0.0-rc.13 then copies its
+        # Windows DLLs into a missing folder and fails. Unpin with ort rc.15+.
+        uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: 1.99.0
           components: rustfmt, clippy
 
       - name: Rust cache
@@ -159,7 +163,10 @@ jobs:
         run: choco install ffmpeg
 
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
+        # Pinned for ort-sys; see the check job.
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.0
 
       - name: Rust cache
         uses: swatinem/rust-cache@v2
