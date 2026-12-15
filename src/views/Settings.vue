@@ -57,7 +57,7 @@ import Toast from '../components/Toast.vue';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { runtimeDownload, runtimeLicenses } from '../utils/runtimeLicenses';
 import { CRISPER_LANGUAGES, CRISPER_MODELS } from '../types';
-import type { NemotronVariant, TranscriptionModel } from '../bindings';
+import type { CohereVariant, NemotronVariant, TranscriptionModel } from '../bindings';
 import type {
     CrisperEnvironmentStatus,
     CrisperLanguage,
@@ -98,6 +98,13 @@ const ENGINE_OPTIONS: OptionCard<LocalEngine>[] = [
         badge: 'Recommended',
         description:
             "NVIDIA's speech-LLM on this machine: most accurate, ~40 languages, speakers, glossary.",
+    },
+    {
+        value: 'cohere',
+        title: 'Cohere Transcribe 2',
+        badge: '14 languages',
+        description:
+            'Very accurate and fast on this machine, 10 ms word timings, Sortformer speakers. No glossary.',
     },
     {
         value: 'parakeet',
@@ -266,6 +273,8 @@ const localAppleSpeechLocale = ref(settings.value.appleSpeechLocale ?? '');
 const localAppleSpeechDiarize = ref(settings.value.appleSpeechDiarize ?? true);
 const localNemotronVariant = ref<NemotronVariant | ''>(settings.value.nemotronVariant ?? '');
 const localNemotronDiarize = ref(settings.value.nemotronDiarize ?? true);
+const localCohereVariant = ref<CohereVariant>(settings.value.cohereVariant ?? 'large');
+const localCohereDiarize = ref(settings.value.cohereDiarize ?? true);
 const localAsrLanguage = ref(settings.value.asrLanguage ?? '');
 const localCloudAsrModel = ref(settings.value.cloudAsrModel || defaultCloudAsrModel(false));
 const localCloudAsrDiarize = ref(settings.value.cloudAsrDiarize ?? true);
@@ -705,6 +714,8 @@ const hasChanges = computed(() => {
         localOpenRouterEuOnly.value !== (settings.value.openRouterEuOnly ?? false) ||
         localNemotronVariant.value !== (settings.value.nemotronVariant ?? '') ||
         localNemotronDiarize.value !== (settings.value.nemotronDiarize ?? true) ||
+        localCohereVariant.value !== (settings.value.cohereVariant ?? 'large') ||
+        localCohereDiarize.value !== (settings.value.cohereDiarize ?? true) ||
         localAsrLanguage.value !== (settings.value.asrLanguage ?? '') ||
         localCloudAsrModel.value !==
             (settings.value.cloudAsrModel || defaultCloudAsrModel(false)) ||
@@ -927,6 +938,8 @@ async function saveSettings() {
         openRouterEuOnly: localOpenRouterEuOnly.value,
         nemotronVariant: localNemotronVariant.value,
         nemotronDiarize: localNemotronDiarize.value,
+        cohereVariant: localCohereVariant.value,
+        cohereDiarize: localCohereDiarize.value,
         asrLanguage: localAsrLanguage.value,
         cloudAsrModel: localCloudAsrModel.value.trim() || defaultCloudAsrModel(false),
         cloudAsrDiarize: localCloudAsrDiarize.value,
@@ -1057,6 +1070,7 @@ function engineOpen(engine: LocalEngine) {
 }
 const openEngines = reactive<Record<LocalEngine, boolean>>({
     nemotron: engineOpen('nemotron'),
+    cohere: engineOpen('cohere'),
     cloud: engineOpen('cloud'),
     parakeet: engineOpen('parakeet'),
     crisper: engineOpen('crisper'),
@@ -1588,7 +1602,9 @@ watch([localLocalEngine, pipelineUsesEngine], ([engine, usesEngine]) => {
                                                 {{ entry.label }}
                                             </option>
                                         </select>
-                                        <p class="hint mt-1.5">Shared with cloud speech-to-text.</p>
+                                        <p class="hint mt-1.5">
+                                            Shared with Cohere and cloud speech-to-text.
+                                        </p>
                                     </div>
                                 </div>
 
@@ -1597,6 +1613,78 @@ watch([localLocalEngine, pipelineUsesEngine], ([engine, usesEngine]) => {
                                     test-id="nemotron-diarize"
                                     title="Identify speakers"
                                     description="Uses the model's own speaker branch (up to 8 speakers); Sortformer fills in for long, chunked recordings."
+                                />
+                            </div>
+                        </DisclosureCard>
+
+                        <!-- Cohere Transcribe 2 -->
+                        <DisclosureCard
+                            title="Cohere Transcribe 2"
+                            description="Cohere's open speech model on this machine, with Sortformer speaker labels."
+                            v-model:open="openEngines['cohere']"
+                            data-testid="engine-card-cohere"
+                        >
+                            <template #actions>
+                                <span v-if="localLocalEngine === 'cohere'" class="chip-accent"
+                                    >Default</span
+                                >
+                            </template>
+                            <div class="space-y-4">
+                                <p class="hint">
+                                    Nothing leaves this machine. Punctuated transcripts in 14
+                                    languages (English, German, French, Spanish, Italian,
+                                    Portuguese, Dutch, Polish, Greek, Arabic, Chinese, Japanese,
+                                    Korean, Vietnamese) with word timings to 10 ms. About 30x real
+                                    time on an M3 Pro; Windows and Linux run it on the CPU. It takes
+                                    no glossary, so unusual names may be misspelled. The model
+                                    downloads on first use and resumes if interrupted.
+                                </p>
+                                <div class="grid grid-cols-1 gap-4 @xl:grid-cols-2">
+                                    <div>
+                                        <label for="settings-cohere-variant" class="field-label"
+                                            >Model size</label
+                                        >
+                                        <select
+                                            id="settings-cohere-variant"
+                                            v-model="localCohereVariant"
+                                            class="input"
+                                        >
+                                            <option value="large">2B (2.4 GB download)</option>
+                                            <option value="nano">Nano (0.5 GB download)</option>
+                                        </select>
+                                        <p class="hint mt-1.5">
+                                            Nano is for small machines and makes somewhat more
+                                            mistakes.
+                                        </p>
+                                    </div>
+                                    <div>
+                                        <label for="settings-cohere-language" class="field-label"
+                                            >Spoken language</label
+                                        >
+                                        <select
+                                            id="settings-cohere-language"
+                                            v-model="localAsrLanguage"
+                                            class="input"
+                                        >
+                                            <option
+                                                v-for="entry in ASR_LANGUAGES"
+                                                :key="entry.value"
+                                                :value="entry.value"
+                                            >
+                                                {{ entry.label }}
+                                            </option>
+                                        </select>
+                                        <p class="hint mt-1.5">
+                                            Shared with Nemotron and cloud speech-to-text. Languages
+                                            the model lacks are detected instead.
+                                        </p>
+                                    </div>
+                                </div>
+                                <SettingsSwitchRow
+                                    v-model="localCohereDiarize"
+                                    test-id="cohere-diarize"
+                                    title="Identify speakers"
+                                    description="The model has no speaker labels of its own; Sortformer assigns up to 4 speakers."
                                 />
                             </div>
                         </DisclosureCard>

@@ -37,12 +37,16 @@ const showsLocalEngine = computed(() => usesLocalEngine(props.transcriptionBacke
 const usesLlmAssist = computed(() => usesRemoteModel(props.transcriptionBackend));
 /**
  * CrisperWhisper removes fillers itself (it transcribes them verbatim with
- * timings, so they can be cut from the video), and the LLM stages can too.
- * Parakeet alone has no such pass.
+ * timings, so they can be cut from the video), Nemotron and Cohere can write
+ * the transcript without them, and the LLM stages can too. Parakeet alone has
+ * no such pass.
  */
 const supportsFillerRemoval = computed(
     () =>
-        usesLlmAssist.value || props.localEngine === 'crisper' || props.localEngine === 'nemotron',
+        usesLlmAssist.value ||
+        props.localEngine === 'crisper' ||
+        props.localEngine === 'nemotron' ||
+        props.localEngine === 'cohere',
 );
 /** Nemotron and cloud speech-to-text take the glossary even without an LLM. */
 const engineUsesGlossary = computed(
@@ -59,14 +63,16 @@ const fillerDisabledReason = computed(() => {
     if (props.localEngine === 'apple-speech')
         return 'Apple Speech already drops most fillers; cutting them from the video needs CrisperWhisper or an LLM pass.';
     if (props.localEngine === 'cloud')
-        return 'Cloud speech-to-text has no filler pass; use Nemotron, CrisperWhisper or an LLM pass.';
-    return 'Parakeet keeps every word; filler removal needs Nemotron, CrisperWhisper or an LLM pass.';
+        return 'Cloud speech-to-text has no filler pass; use Nemotron, Cohere, CrisperWhisper or an LLM pass.';
+    return 'Parakeet keeps every word; filler removal needs Nemotron, Cohere, CrisperWhisper or an LLM pass.';
 });
 const fillerDescription = computed(() => {
     if (isCrisperEngine.value)
         return 'Cuts [UM] / [UH] out of the transcript and the exported video.';
     if (showsLocalEngine.value && props.localEngine === 'nemotron' && !usesLlmAssist.value)
         return 'Nemotron writes the transcript without fillers and accidental repetitions.';
+    if (showsLocalEngine.value && props.localEngine === 'cohere' && !usesLlmAssist.value)
+        return 'Cohere writes a clean transcript: no fillers, repetitions or false starts.';
     return 'The AI pass drops fillers like “um” and “uh” from the transcript.';
 });
 
@@ -99,6 +105,12 @@ const ENGINES: OptionCard<LocalEngine>[] = [
         title: 'Nemotron 3.5',
         badge: 'Recommended',
         description: 'Most accurate, ~40 languages, speakers, follows your glossary. On device.',
+    },
+    {
+        value: 'cohere',
+        title: 'Cohere Transcribe 2',
+        badge: '14 languages',
+        description: 'Very accurate and fast, 10 ms word timings, speaker labels. 2.4 GB.',
     },
     {
         value: 'parakeet',

@@ -203,6 +203,15 @@ function currentEngineSignature(): string {
             diarize: settings.value.nemotronDiarize,
         });
     }
+    if (localEngine === 'cohere') {
+        return JSON.stringify({
+            variant: settings.value.cohereVariant,
+            language: settings.value.asrLanguage,
+            // Picks the clean transcript style, which leaves fillers out.
+            removeFillers: removeFillerWords.value,
+            diarize: settings.value.cohereDiarize,
+        });
+    }
     if (localEngine === 'cloud') {
         return JSON.stringify({
             model: settings.value.cloudAsrModel,
@@ -265,6 +274,11 @@ const localEngineDisplay = computed(() => {
     }
     if (workspaceSettings.value.localEngine === 'nemotron') {
         return `Nemotron 3.5 Transcribe (${settings.value.nemotronVariant || 'recommended build'})`;
+    }
+    if (workspaceSettings.value.localEngine === 'cohere') {
+        return settings.value.cohereVariant === 'nano'
+            ? 'Cohere Transcribe 2 Nano'
+            : 'Cohere Transcribe 2';
     }
     if (workspaceSettings.value.localEngine === 'cloud') {
         const region = settings.value.openRouterEuOnly ? 'OpenRouter EU' : 'OpenRouter';
@@ -1184,16 +1198,26 @@ async function transcribeWithLocalEngine(
                   diarize: settings.value.nemotronDiarize,
                   sortformerModelPath: workspaceSettings.value.sortformerModelPath,
               })
-            : engine === 'cloud'
-              ? await commands.transcribeWithCloudAsr(runId, analysisAudioPath, {
-                    baseUrl: openRouterBaseUrl(settings.value.openRouterEuOnly),
-                    model: settings.value.cloudAsrModel,
+            : engine === 'cohere'
+              ? await commands.transcribeWithCohere(runId, analysisAudioPath, {
+                    variant: settings.value.cohereVariant,
                     language: settings.value.asrLanguage,
-                    glossary: workspaceSettings.value.glossary,
-                    diarize: settings.value.cloudAsrDiarize,
+                    // The analysis toggle picks the style: verbatim keeps
+                    // fillers so they can be cut; clean leaves them out.
+                    style: removeFillerWords.value ? 'clean' : 'verbatim',
+                    diarize: settings.value.cohereDiarize,
                     sortformerModelPath: workspaceSettings.value.sortformerModelPath,
                 })
-              : await transcribeWithBuiltInEngine(runId, analysisAudioPath, engine);
+              : engine === 'cloud'
+                ? await commands.transcribeWithCloudAsr(runId, analysisAudioPath, {
+                      baseUrl: openRouterBaseUrl(settings.value.openRouterEuOnly),
+                      model: settings.value.cloudAsrModel,
+                      language: settings.value.asrLanguage,
+                      glossary: workspaceSettings.value.glossary,
+                      diarize: settings.value.cloudAsrDiarize,
+                      sortformerModelPath: workspaceSettings.value.sortformerModelPath,
+                  })
+                : await transcribeWithBuiltInEngine(runId, analysisAudioPath, engine);
 
     assertActiveRun(runId);
     // Cache the raw, pre-offset output so changing only LLM-side inputs (or

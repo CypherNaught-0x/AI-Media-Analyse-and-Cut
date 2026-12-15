@@ -5,7 +5,8 @@
 **AI Media Cutter** is a cross-platform desktop app that turns long recordings into finished
 edits. It transcribes a video or audio file, lets you cut the video by editing the transcript,
 and finds the moments that work as shorts, then exports them as framed, captioned 9:16 clips.
-Transcription runs on your machine (Nemotron 3.5, Parakeet, CrisperWhisper, Apple Speech) or in
+Transcription runs on your machine (Nemotron 3.5, Cohere Transcribe 2, Parakeet, CrisperWhisper,
+Apple Speech) or in
 the cloud via OpenRouter (optionally EU-only); an LLM of your choice (OpenRouter, Google Gemini
 or any OpenAI-compatible endpoint) handles cleanup, translation and clip selection.
 
@@ -17,7 +18,8 @@ or any OpenAI-compatible endpoint) handles cleanup, translation and clip selecti
 
 *   **Quick setup wizard**: On first start the app checks what your machine can run (memory, GPU, disk) and walks you through the speech engine, AI provider, EU-only routing and language. Run it again from Settings.
 *   **Nemotron 3.5 Transcribe (recommended)**: NVIDIA's 30B speech-LLM, on your machine or in the cloud via OpenRouter: punctuated transcripts in ~40 languages with word timings, speaker labels and glossary-aware spelling. See [Nemotron 3.5 Transcribe](#nemotron-35-transcribe).
-*   **Five speech engines**: Nemotron 3.5, Parakeet (with Sortformer speaker labels), CrisperWhisper (verbatim, keeps every "um"), Apple Speech (macOS 26+, very fast) and Cloud speech-to-text. See [Transcription Backends](#transcription-backends).
+*   **Cohere Transcribe 2**: Cohere's open 2B speech model, linked into the app: very accurate punctuated transcripts in 14 languages with 10 ms word timings, about 30x real time on an M3 Pro and a 2.4 GB download. See [Cohere Transcribe 2](#cohere-transcribe-2).
+*   **Six speech engines**: Nemotron 3.5, Cohere Transcribe 2, Parakeet (with Sortformer speaker labels), CrisperWhisper (verbatim, keeps every "um"), Apple Speech (macOS 26+, very fast) and Cloud speech-to-text. See [Transcription Backends](#transcription-backends).
 *   **Composable pipelines**: Run the engine alone, the LLM alone, or a hybrid where the LLM tidies or merges with the engine's transcript. Every pipeline works with every engine.
 *   **OpenRouter with EU-only routing**: One key for cloud speech-to-text and the AI features; optionally keep every request in Europe (`eu.openrouter.ai`). See [Cloud speech-to-text](#cloud-speech-to-text-openrouter).
 *   **Context and glossary**: Describe the recording and list names or jargon to steer spelling.
@@ -89,7 +91,9 @@ You can download the latest version for Windows and MacOS from the releases page
 
 ### Building from Source
 
-1.  **Install Rust**: [https://rustup.rs/](https://rustup.rs/)
+1.  **Install Rust**: [https://rustup.rs/](https://rustup.rs/), plus **CMake** and a C++ compiler
+    (Xcode command line tools, Visual Studio Build Tools, or `build-essential`): the Cohere
+    engine compiles transcribe.cpp from source.
 2.  **Install Node.js**: [https://nodejs.org/](https://nodejs.org/) (v18+)
 3.  **Install pnpm**: `npm install -g pnpm`
 4.  **Clone the repository**:
@@ -261,6 +265,7 @@ Used by every pipeline except **LLM Only** — including both hybrids.
 | Engine | Needs | Notes |
 | --- | --- | --- |
 | **Nemotron 3.5** (recommended) | GPU with ~16 GB+ (Apple Silicon: 24 GB+ memory) | NVIDIA's speech-LLM: most accurate, ~40 languages, speakers, follows the glossary. One-time download of 15-37 GB. |
+| **Cohere Transcribe 2** | — (fastest on Apple Silicon) | Very accurate, 14 languages, 10 ms word timings, Sortformer speakers, verbatim or clean. No glossary. 2.4 GB (or 0.5 GB Nano) auto-download. |
 | **Parakeet** | — | Parakeet TDT + Sortformer diarization, word timestamps. Models auto-download. |
 | **CrisperWhisper** | Python 3.10+ | Verbatim transcription with ~30 ms word timings. **English and German only**, non-commercial licence. |
 | **Apple Speech** | macOS 26+ | macOS's own on-device model: very fast, ~45 locales, word timings. Not verbatim (drops fillers). |
@@ -321,6 +326,36 @@ are then labelled by Sortformer, because speaker numbers restart in each chunk.
 
 > **Licensing**: the weights are released under the [OpenMDW License 1.1](https://huggingface.co/AtomicChat/NVIDIA-Nemotron-3.5-Transcribe-30B-A4B-GGUF/blob/main/LICENSE)
 > (permissive); NeMo-Speech.cpp is Apache-2.0.
+
+### Cohere Transcribe 2
+
+[Cohere Transcribe 2](https://huggingface.co/CohereLabs/cohere-transcribe-2.0) (Apache-2.0) is a
+2B-parameter encoder-decoder ASR model for English, German, French, Spanish, Italian, Portuguese,
+Dutch, Polish, Greek, Arabic, Chinese, Japanese, Korean and Vietnamese. It times every word at
+10 ms from two heads on its own encoder, so no separate aligner runs.
+
+It runs through [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp) (MIT, ggml),
+which the app compiles in: Metal on Apple Silicon, the CPU on Windows, Linux and Intel Macs. The
+Q8_0 GGUF from [handy-computer](https://huggingface.co/handy-computer/cohere-transcribe-2.0-gguf)
+(2.4 GB; Nano: 0.5 GB) downloads on the first run, pinned by SHA-256, and resumes if interrupted.
+Pick the size, language and speaker labels in Settings → Speech engines → Cohere Transcribe 2.
+
+*   **Speakers**: the model has no diarization of its own; Sortformer labels up to 4 speakers.
+*   **Fillers**: with *Remove filler words* on, the model writes its *clean* style (no "äh",
+    repetitions or false starts); otherwise *verbatim*, so fillers can be cut from the video.
+*   **No glossary or prompt**: the model takes none, so unusual names can come out misspelled
+    (the itemis panel got "IT-Themes-Podium"). Nemotron or a hybrid pipeline use the glossary.
+*   **Language**: the shared *Spoken language* setting; other languages run in its auto-detect mode.
+
+Measured on an M3 Pro (36 GB), Q8_0:
+
+| Test | Result |
+| --- | --- |
+| 74 s English two-speaker clip vs. the gold transcript | 1.3% WER (verbatim) |
+| 62 min German panel, Metal | 110 s (34x real time), under 0.5 GB process memory |
+| 5 min German, CPU only | 6x real time (2B and Nano); text identical to Metal |
+| 10 min German, vs. Nemotron 3.5 on the same audio | 6% of words differ after spelling normalisation, mostly clean-style omissions; Nemotron took 152 s, Cohere 18 s |
+| 5 min German, Nano vs. 2B | 1.3% of words differ; 75x real time on Metal |
 
 ### Cloud speech-to-text (OpenRouter)
 
@@ -513,7 +548,7 @@ To extend blacklist coverage for another language, add a new `xx.txt` file in th
 *   **Frontend**: Vue 3, TypeScript, Tailwind CSS
 *   **Backend**: Rust (Tauri 2), FFmpeg, typed IPC bindings generated for the frontend
 *   **On-device models**: ONNX Runtime (Parakeet, Sortformer, YuNet, SFace, RIFE),
-    NeMo-Speech.cpp (Nemotron), a managed Python environment (CrisperWhisper), and a Swift
+    NeMo-Speech.cpp (Nemotron), transcribe.cpp (Cohere Transcribe 2), a managed Python environment (CrisperWhisper), and a Swift
     helper for Apple Speech
 *   **AI Integration**: OpenRouter, Google Gemini or any OpenAI-compatible API
 

@@ -56,6 +56,20 @@ export function assessEngines(
             onDevice: true,
         },
         {
+            engine: 'cohere',
+            title: 'Cohere Transcribe 2 (on this device)',
+            // Metal on Apple Silicon; every other machine runs it on the CPU.
+            rating: nemotron?.device.appleSilicon ? 'great' : 'ok',
+            note: [
+                '14 languages, very accurate',
+                nemotron?.device.appleSilicon
+                    ? '~30x real time on an M3 Pro'
+                    : 'runs on the CPU here',
+                'no glossary · 2.4 GB download',
+            ].join(' · '),
+            onDevice: true,
+        },
+        {
             engine: 'cloud',
             title: euOnly
                 ? 'Cloud via OpenRouter EU (Voxtral)'

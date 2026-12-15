@@ -1,4 +1,9 @@
-import { commands, type ExportQuality, type NemotronVariant } from '../bindings';
+import {
+    commands,
+    type ExportQuality,
+    type CohereVariant,
+    type NemotronVariant,
+} from '../bindings';
 import type { CrisperLanguage, CrisperMode, LocalEngine, TranscriptionBackend } from '../types';
 import { migrateTranscriptionBackend } from '../types';
 import { NEMOTRON_CLOUD_MODEL, isOpenRouterUrl } from '../utils/providers';
@@ -47,7 +52,11 @@ export interface LLMSettings {
     nemotronVariant: NemotronVariant | '';
     /** Label speakers (Nemotron's speaker branch, Sortformer as fallback). */
     nemotronDiarize: boolean;
-    /** ISO 639-1 code for Nemotron and cloud speech-to-text; empty detects it. */
+    /** Cohere Transcribe 2 size: `large` (2B) or `nano` (450M, for small machines). */
+    cohereVariant: CohereVariant;
+    /** Attribute speakers with Sortformer; Cohere Transcribe does not diarize. */
+    cohereDiarize: boolean;
+    /** ISO 639-1 code for Nemotron, Cohere and cloud speech-to-text; empty detects it. */
     asrLanguage: string;
     /** OpenRouter speech-to-text model for the `cloud` engine. */
     cloudAsrModel: string;
@@ -98,6 +107,8 @@ const defaultSettings: LLMSettings = {
     appleSpeechDiarize: true,
     nemotronVariant: '',
     nemotronDiarize: true,
+    cohereVariant: 'large',
+    cohereDiarize: true,
     asrLanguage: '',
     cloudAsrModel: NEMOTRON_CLOUD_MODEL,
     cloudAsrDiarize: true,

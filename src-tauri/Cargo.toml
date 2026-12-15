@@ -54,6 +54,10 @@ png = "0.17"
 # Same version and features parakeet-rs uses; for face detection.
 ort = { version = "=2.0.0-rc.13", default-features = false, features = ["std", "ndarray"] }
 hound = "3.5.1"
+# Cohere Transcribe 2. Builds transcribe.cpp + ggml from source (needs CMake)
+# and links it statically; `metal` only takes effect on Apple targets. Exact:
+# the GGUF builds the app downloads are verified against this release.
+transcribe-cpp = { version = "=0.6.0", default-features = false, features = ["metal"] }
 # Transitive dep (via tauri -> cookie 0.18.1). time 0.3.52 changed the
 # `Parsable::parse` signature and breaks cookie 0.18.1's build, so pin it.
 time = "=0.3.51"

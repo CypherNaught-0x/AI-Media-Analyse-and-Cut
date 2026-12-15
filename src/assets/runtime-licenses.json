@@ -69,6 +69,16 @@
       "licenseUrl": "https://github.com/NVIDIA/NeMo-Speech.cpp/blob/main/LICENSE"
     },
     {
+      "id": "cohere-transcribe",
+      "name": "Cohere Transcribe 2 (2B and Nano, Q8_0 GGUF)",
+      "kind": "model-weights",
+      "usedBy": "Cohere Transcribe engine",
+      "source": "huggingface.co/handy-computer/cohere-transcribe-2.0-gguf at c5ee570b and cohere-transcribe-2.0-nano-gguf at e964315c (GGUF conversions of CohereLabs/cohere-transcribe-2.0 and -nano, SHA-256 pinned)",
+      "license": "Apache-2.0",
+      "licenseUrl": "https://huggingface.co/CohereLabs/cohere-transcribe-2.0",
+      "notice": "Cohere Transcribe 2 by Cohere and Cohere Labs, licensed under the Apache License 2.0. GGUF conversion by the transcribe.cpp project."
+    },
+    {
       "id": "poppins",
       "name": "Poppins ExtraBold (font)",
       "kind": "font",

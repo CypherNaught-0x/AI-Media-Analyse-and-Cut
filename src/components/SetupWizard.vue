@@ -333,6 +333,7 @@ async function finish() {
         cloudAsrModel: cloudModel.value || defaultCloudAsrModel(euOnly.value),
         asrLanguage: language.value,
         nemotronDiarize: diarize.value,
+        cohereDiarize: diarize.value,
         cloudAsrDiarize: diarize.value,
         appleSpeechDiarize: diarize.value,
         setupWizardVersion: SETUP_WIZARD_VERSION,

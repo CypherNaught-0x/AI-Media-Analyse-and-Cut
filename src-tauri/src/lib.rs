@@ -346,6 +346,7 @@ pub mod chunking;
 pub mod clip_editing;
 pub mod clip_selection;
 mod cloud_asr;
+mod cohere;
 pub mod crisper;
 mod device;
 pub(crate) mod encoders;
@@ -1547,6 +1548,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             nemotron::remove_nemotron_model,
             nemotron::transcribe_with_nemotron,
             cloud_asr::transcribe_with_cloud_asr,
+            cohere::transcribe_with_cohere,
             cloud_asr::list_transcription_models,
             device::detect_device,
             secrets::set_openrouter_api_key,

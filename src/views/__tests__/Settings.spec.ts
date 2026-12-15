@@ -275,6 +275,28 @@ describe('Settings.vue', () => {
         expect(wrapper.find('[data-testid="engine-card-cloud"]').exists()).toBe(true);
     });
 
+    it('sets Cohere Transcribe as the default engine with its size and speaker options', async () => {
+        const wrapper = mount(Settings, { global: { plugins: [router] } });
+        await flushPromises();
+
+        const cohere = wrapper
+            .get('[data-testid="default-engine"]')
+            .findAll('[role="radio"]')
+            .find((radio) => radio.text().includes('Cohere Transcribe 2'))!;
+        await cohere.trigger('click');
+        const card = wrapper.get('[data-testid="engine-card-cohere"]');
+        await card.get('#settings-cohere-variant').setValue('nano');
+        await card.get('[data-testid="cohere-diarize"]').trigger('click');
+        await saveButton(wrapper)!.trigger('click');
+        await flushPromises();
+
+        expect(updateSettingsMock.mock.calls[0][0]).toMatchObject({
+            localEngine: 'cohere',
+            cohereVariant: 'nano',
+            cohereDiarize: false,
+        });
+    });
+
     it('never shows the stored key and can remove it', async () => {
         const { ask } = await import('@tauri-apps/plugin-dialog');
         vi.mocked(ask).mockResolvedValueOnce(true);

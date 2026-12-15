@@ -77,6 +77,7 @@ export const commands = {
 	transcribeWithNemotron: (runId: number, audioPath: string, options: NemotronOptions) => __TAURI_INVOKE<TranscriptSegment_Serialize[]>("transcribe_with_nemotron", { runId, audioPath, options }),
 	/**  Transcribe through OpenRouter and return editor-ready segments. */
 	transcribeWithCloudAsr: (runId: number, audioPath: string, options: CloudAsrOptions) => __TAURI_INVOKE<TranscriptSegment_Serialize[]>("transcribe_with_cloud_asr", { runId, audioPath, options }),
+	transcribeWithCohere: (runId: number, audioPath: string, options: CohereOptions) => __TAURI_INVOKE<TranscriptSegment_Serialize[]>("transcribe_with_cohere", { runId, audioPath, options }),
 	/**
 	 *  Speech-to-text models served at `base_url` (OpenRouter; no key needed). On
 	 *  `eu.openrouter.ai` this is the EU-only subset.
@@ -261,6 +262,28 @@ export type CloudAsrOptions = {
 	diarize?: boolean,
 	sortformerModelPath?: string,
 };
+
+export type CohereOptions = {
+	variant: CohereVariant,
+	/**  ISO 639-1 code; empty, or a language the model lacks, detects it. */
+	language: string,
+	style: CohereStyle,
+	/**  Assign speakers with Sortformer (the model does not diarize). */
+	diarize: boolean,
+	sortformerModelPath: string,
+};
+
+export type CohereStyle = 
+/**  Every word as spoken, fillers and repetitions included. */
+"verbatim" | 
+/**  Fillers, repetitions and false starts left out. */
+"clean";
+
+export type CohereVariant = 
+/**  2.1B parameters: the accurate one. */
+"large" | 
+/**  456M parameters: for small machines. */
+"nano";
 
 export type CrisperEnvironmentStatus = {
 	/**  Interpreter that was probed, if one could be found at all. */

@@ -39,7 +39,7 @@ export type TranscriptionBackend = 'llm' | 'local' | 'hybrid' | 'hybrid-merge';
  * The speech engine that produces the timed words. All but `cloud` run on this
  * machine; `cloud` sends the audio to a speech-to-text API (OpenRouter).
  */
-export type LocalEngine = 'nemotron' | 'parakeet' | 'crisper' | 'apple-speech' | 'cloud';
+export type LocalEngine = 'nemotron' | 'cohere' | 'parakeet' | 'crisper' | 'apple-speech' | 'cloud';
 
 export const TRANSCRIPTION_BACKENDS: TranscriptionBackend[] = [
     'llm',
@@ -50,6 +50,7 @@ export const TRANSCRIPTION_BACKENDS: TranscriptionBackend[] = [
 
 export const LOCAL_ENGINES: LocalEngine[] = [
     'nemotron',
+    'cohere',
     'parakeet',
     'crisper',
     'apple-speech',
@@ -62,6 +63,7 @@ export function isLocalEngine(value: unknown): value is LocalEngine {
 
 export const LOCAL_ENGINE_LABELS: Record<LocalEngine, string> = {
     nemotron: 'Nemotron',
+    cohere: 'Cohere Transcribe',
     parakeet: 'Parakeet',
     crisper: 'CrisperWhisper',
     'apple-speech': 'Apple Speech',

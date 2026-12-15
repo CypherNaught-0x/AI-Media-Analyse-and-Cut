@@ -66,14 +66,27 @@ describe('setup recommendation', () => {
         const engines = assessEngines(status('good'), appleSpeech, false);
         expect(engines.map((entry) => entry.engine)).toEqual([
             'nemotron',
+            'cohere',
             'cloud',
             'parakeet',
             'apple-speech',
         ]);
         expect(engines[0].rating).toBe('great');
         expect(engines[0].note).toContain('20 GB download');
-        expect(engines[1].rating).toBe('needs-key');
-        expect(engines[1].onDevice).toBe(false);
+        expect(engines[1].rating).toBe('great');
+        expect(engines[1].onDevice).toBe(true);
+        expect(engines[2].rating).toBe('needs-key');
+        expect(engines[2].onDevice).toBe(false);
+    });
+
+    it('rates Cohere lower where it can only run on the CPU', () => {
+        const base = status('slow');
+        const windows = { ...base, device: { ...base.device, os: 'windows', appleSilicon: false } };
+        const cohere = assessEngines(windows, null, false).find(
+            (entry) => entry.engine === 'cohere',
+        )!;
+        expect(cohere.rating).toBe('ok');
+        expect(cohere.note).toContain('CPU');
     });
 
     it('explains the EU region serves Voxtral instead of Nemotron', () => {

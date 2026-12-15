@@ -206,6 +206,11 @@ describe('AnalysisSettings.vue', () => {
         await crisper.get('[data-testid="remove-filler-words"]').trigger('click');
         expect(crisper.emitted('update:removeFillerWords')![0]).toEqual([true]);
 
+        // Cohere writes its clean transcript style instead.
+        const cohere = mountPanel({ transcriptionBackend: 'local', localEngine: 'cohere' });
+        await cohere.get('[data-testid="remove-filler-words"]').trigger('click');
+        expect(cohere.emitted('update:removeFillerWords')![0]).toEqual([true]);
+
         // So does an LLM cleanup pass, even with Parakeet as the engine.
         const hybrid = mountPanel({ transcriptionBackend: 'hybrid', localEngine: 'parakeet' });
         await hybrid.get('[data-testid="remove-filler-words"]').trigger('click');
