@@ -104,12 +104,12 @@ const ENGINE_OPTIONS: OptionCard<LocalEngine>[] = [
         title: 'Cohere Transcribe 2',
         badge: '14 languages',
         description:
-            'Very accurate and fast on this machine, 10 ms word timings, Sortformer speakers. No glossary.',
+            'Very accurate and fast on this machine, 10 ms word timings, speaker labels. No glossary.',
     },
     {
         value: 'parakeet',
         title: 'Parakeet',
-        description: 'Parakeet TDT + Sortformer diarization with word timestamps.',
+        description: 'Parakeet TDT with word timestamps and speaker labels.',
     },
     {
         value: 'crisper',
@@ -255,7 +255,6 @@ const localTranscriptionBackend = ref<TranscriptionBackend>(
 );
 const localLocalEngine = ref<LocalEngine>(settings.value.localEngine ?? 'nemotron');
 const localParakeetModelPath = ref(settings.value.parakeetModelPath ?? '');
-const localSortformerModelPath = ref(settings.value.sortformerModelPath ?? '');
 const localCrisperModel = ref(settings.value.crisperModel ?? 'large');
 const localCrisperLanguage = ref<CrisperLanguage>(settings.value.crisperLanguage ?? 'en');
 const localCrisperMode = ref<CrisperMode>(settings.value.crisperMode ?? 'verbatim');
@@ -697,7 +696,6 @@ const hasChanges = computed(() => {
         localTranscriptionBackend.value !== (settings.value.transcriptionBackend ?? 'llm') ||
         localLocalEngine.value !== (settings.value.localEngine ?? 'nemotron') ||
         localParakeetModelPath.value !== (settings.value.parakeetModelPath ?? '') ||
-        localSortformerModelPath.value !== (settings.value.sortformerModelPath ?? '') ||
         localCrisperModel.value !== (settings.value.crisperModel ?? 'large') ||
         localCrisperLanguage.value !== (settings.value.crisperLanguage ?? 'en') ||
         localCrisperMode.value !== (settings.value.crisperMode ?? 'verbatim') ||
@@ -870,23 +868,6 @@ async function selectParakeetModelDirectory() {
     }
 }
 
-async function selectSortformerModelFile() {
-    const selected = await open({
-        directory: false,
-        multiple: false,
-        title: 'Select Sortformer model file',
-        filters: [
-            {
-                name: 'ONNX Model',
-                extensions: ['onnx'],
-            },
-        ],
-    });
-    if (typeof selected === 'string') {
-        localSortformerModelPath.value = selected;
-    }
-}
-
 async function saveSettings() {
     const normalizedUrl = normalizeBaseUrl(localBaseUrl.value);
     const newApiKey = localApiKey.value.trim();
@@ -923,7 +904,6 @@ async function saveSettings() {
         transcriptionBackend: localTranscriptionBackend.value,
         localEngine: localLocalEngine.value,
         parakeetModelPath: localParakeetModelPath.value.trim(),
-        sortformerModelPath: localSortformerModelPath.value.trim(),
         crisperModel: localCrisperModel.value.trim() || 'large',
         crisperLanguage: localCrisperLanguage.value,
         crisperMode: localCrisperMode.value,
@@ -1039,7 +1019,7 @@ const pipelineUsesLlm = computed(() => localTranscriptionBackend.value !== 'loca
 const pipelineUsesEngine = computed(() => localTranscriptionBackend.value !== 'llm');
 
 const parakeetChip = computed<Chip>(() =>
-    localParakeetModelPath.value.trim() || localSortformerModelPath.value.trim()
+    localParakeetModelPath.value.trim()
         ? { label: 'Custom model', tone: 'chip' }
         : { label: 'Downloads on first use', tone: 'chip' },
 );
@@ -1612,7 +1592,7 @@ watch([localLocalEngine, pipelineUsesEngine], ([engine, usesEngine]) => {
                                     v-model="localNemotronDiarize"
                                     test-id="nemotron-diarize"
                                     title="Identify speakers"
-                                    description="Uses the model's own speaker branch (up to 8 speakers); Sortformer fills in for long, chunked recordings."
+                                    description="Uses the model's own speaker branch (up to 8 speakers); Nemotron 3 Diarization fills in for long, chunked recordings."
                                 />
                             </div>
                         </DisclosureCard>
@@ -1620,7 +1600,7 @@ watch([localLocalEngine, pipelineUsesEngine], ([engine, usesEngine]) => {
                         <!-- Cohere Transcribe 2 -->
                         <DisclosureCard
                             title="Cohere Transcribe 2"
-                            description="Cohere's open speech model on this machine, with Sortformer speaker labels."
+                            description="Cohere's open speech model on this machine, with Nemotron 3 Diarization speaker labels."
                             v-model:open="openEngines['cohere']"
                             data-testid="engine-card-cohere"
                         >
@@ -1684,7 +1664,7 @@ watch([localLocalEngine, pipelineUsesEngine], ([engine, usesEngine]) => {
                                     v-model="localCohereDiarize"
                                     test-id="cohere-diarize"
                                     title="Identify speakers"
-                                    description="The model has no speaker labels of its own; Sortformer assigns up to 4 speakers."
+                                    description="The model has no speaker labels of its own; Nemotron 3 Diarization assigns up to 8."
                                 />
                             </div>
                         </DisclosureCard>
@@ -1692,7 +1672,7 @@ watch([localLocalEngine, pipelineUsesEngine], ([engine, usesEngine]) => {
                         <!-- Parakeet -->
                         <DisclosureCard
                             title="Parakeet"
-                            description="Parakeet TDT transcription with Sortformer speaker labels."
+                            description="Parakeet TDT transcription with Nemotron 3 Diarization speaker labels."
                             v-model:open="openEngines['parakeet']"
                             data-testid="engine-card-parakeet"
                         >
@@ -1730,34 +1710,6 @@ watch([localLocalEngine, pipelineUsesEngine], ([engine, usesEngine]) => {
                                         Leave blank to let the app download an int8 TDT model into
                                         app data. Custom directories should contain encoder, decoder
                                         and <code>vocab.txt</code>.
-                                    </p>
-                                </div>
-                                <div>
-                                    <label for="settings-sortformer-path" class="field-label"
-                                        >Sortformer model file</label
-                                    >
-                                    <div class="flex gap-2">
-                                        <input
-                                            id="settings-sortformer-path"
-                                            v-model="localSortformerModelPath"
-                                            type="text"
-                                            spellcheck="false"
-                                            class="input font-mono text-[12px]"
-                                            placeholder="Leave blank to auto-download into app data"
-                                            aria-describedby="settings-sortformer-path-hint"
-                                        />
-                                        <button
-                                            type="button"
-                                            class="btn-secondary"
-                                            @click="selectSortformerModelFile"
-                                        >
-                                            <FolderOpen aria-hidden="true" />
-                                            Browse
-                                        </button>
-                                    </div>
-                                    <p id="settings-sortformer-path-hint" class="hint mt-1.5">
-                                        Leave blank to download Sortformer v2 automatically, or
-                                        provide your own <code>.onnx</code> file.
                                     </p>
                                 </div>
                             </div>
@@ -1980,7 +1932,7 @@ watch([localLocalEngine, pipelineUsesEngine], ([engine, usesEngine]) => {
                                         v-model="localCrisperDiarize"
                                         test-id="crisper-diarize"
                                         title="Identify speakers"
-                                        description="Adds Sortformer diarization; slower."
+                                        description="Adds speaker labels from Nemotron 3 Diarization."
                                     />
                                 </div>
 
@@ -2249,7 +2201,7 @@ watch([localLocalEngine, pipelineUsesEngine], ([engine, usesEngine]) => {
                                     v-model="localAppleSpeechDiarize"
                                     test-id="apple-speech-diarize"
                                     title="Identify speakers"
-                                    description="Adds Sortformer diarization; Apple Speech does not tell speakers apart."
+                                    description="Adds labels from Nemotron 3 Diarization; Apple Speech does not tell speakers apart."
                                 />
                             </div>
                         </DisclosureCard>
@@ -2390,7 +2342,7 @@ watch([localLocalEngine, pipelineUsesEngine], ([engine, usesEngine]) => {
                                     v-model="localCloudAsrDiarize"
                                     test-id="cloud-diarize"
                                     title="Identify speakers"
-                                    description="Runs Sortformer on this machine, so speakers stay consistent across the uploaded chunks."
+                                    description="Runs Nemotron 3 Diarization on this machine, so speakers stay consistent across the uploaded chunks."
                                 />
                             </div>
                         </DisclosureCard>

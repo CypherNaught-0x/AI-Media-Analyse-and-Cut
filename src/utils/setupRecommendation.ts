@@ -2,7 +2,7 @@
  * What the setup wizard recommends for a machine: which speech engine, and
  * how well each one runs here.
  */
-import type { AppleSpeechStatus, NemotronStatus } from '../bindings';
+import type { AppleSpeechStatus, CohereVariant, NemotronStatus } from '../bindings';
 import type { LocalEngine } from '../types';
 
 export type EngineRating = 'great' | 'ok' | 'slow' | 'unavailable' | 'needs-key';
@@ -39,6 +39,7 @@ export function assessEngines(
               ? 'slow'
               : 'unavailable';
 
+    const cohereSize = recommendedCohereVariant(nemotron) === 'nano' ? '0.5 GB' : '2.4 GB';
     const assessments: EngineAssessment[] = [
         {
             engine: 'nemotron',
@@ -61,11 +62,11 @@ export function assessEngines(
             // Metal on Apple Silicon; every other machine runs it on the CPU.
             rating: nemotron?.device.appleSilicon ? 'great' : 'ok',
             note: [
-                '14 languages, very accurate',
+                '14 languages, very accurate, speakers via Nemotron 3 Diarization',
                 nemotron?.device.appleSilicon
                     ? '~30x real time on an M3 Pro'
                     : 'runs on the CPU here',
-                'no glossary · 2.4 GB download',
+                `no glossary · ${cohereSize} download`,
             ].join(' · '),
             onDevice: true,
         },
@@ -103,13 +104,23 @@ export function assessEngines(
 }
 
 /**
- * Nemotron when this machine runs it on a GPU, otherwise the same model in
- * the cloud (Voxtral in the EU region), which is far faster than Nemotron on
- * a CPU.
+ * Nemotron when this machine runs it on a GPU: it labels speakers itself and
+ * takes a glossary. Everywhere else Cohere Transcribe with Nemotron 3
+ * Diarization, which stays on the device and runs several times faster than
+ * real time even on a CPU.
  */
 export function recommendedEngine(nemotron: NemotronStatus | null): LocalEngine {
     const rating = nemotron?.recommendation.rating;
-    return rating === 'good' || rating === 'tight' ? 'nemotron' : 'cloud';
+    return rating === 'good' || rating === 'tight' ? 'nemotron' : 'cohere';
+}
+
+/** Below this much memory the wizard picks Cohere's Nano build. */
+const COHERE_LARGE_MIN_MEMORY_GB = 8;
+
+/** The 2B build, or Nano on machines with little memory. */
+export function recommendedCohereVariant(nemotron: NemotronStatus | null): CohereVariant {
+    const memory = nemotron?.device.totalMemoryGb;
+    return memory != null && memory < COHERE_LARGE_MIN_MEMORY_GB ? 'nano' : 'large';
 }
 
 /** A short "Apple M3 Pro · 36 GB memory · 75 GB free" line. */

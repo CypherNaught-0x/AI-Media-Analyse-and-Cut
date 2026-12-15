@@ -49,7 +49,7 @@ export const commands = {
 	analyzeAudio: (runId: number, llm: LlmConfig, enforceJsonSchema: boolean, context: string, glossary: string, speakerCount: number | null, removeFillerWords: boolean, audioUri: string | null, audioBase64: string | null) => __TAURI_INVOKE<string>("analyze_audio", { runId, llm, enforceJsonSchema, context, glossary, speakerCount, removeFillerWords, audioUri, audioBase64 }),
 	cleanupLocalTranscript: (runId: number, baseUrl: string, model: string, transcript: TranscriptSegment_Deserialize[], context: string, glossary: string, removeFillerWords: boolean) => __TAURI_INVOKE<TranscriptSegment_Serialize[]>("cleanup_local_transcript", { runId, baseUrl, model, transcript, context, glossary, removeFillerWords }),
 	mergeTranscriptHypotheses: (runId: number, primaryTranscript: TranscriptSegment_Deserialize[], referenceTranscript: TranscriptSegment_Deserialize[]) => __TAURI_INVOKE<TranscriptSegment_Serialize[]>("merge_transcript_hypotheses", { runId, primaryTranscript, referenceTranscript }),
-	transcribeWithParakeet: (runId: number, audioPath: string, parakeetModelPath: string, sortformerModelPath: string) => __TAURI_INVOKE<TranscriptSegment_Serialize[]>("transcribe_with_parakeet", { runId, audioPath, parakeetModelPath, sortformerModelPath }),
+	transcribeWithParakeet: (runId: number, audioPath: string, parakeetModelPath: string) => __TAURI_INVOKE<TranscriptSegment_Serialize[]>("transcribe_with_parakeet", { runId, audioPath, parakeetModelPath }),
 	/**  Transcribe with CrisperWhisper 2.0 and return editor-ready segments. */
 	transcribeWithCrisper: (runId: number, audioPath: string, options: CrisperOptions) => __TAURI_INVOKE<TranscriptSegment_Serialize[]>("transcribe_with_crisper", { runId, audioPath, options }),
 	/**  Report whether CrisperWhisper can run, and on what. */
@@ -146,9 +146,8 @@ export type AppError = {
 export type AppleSpeechOptions = {
 	/**  BCP 47 locale, e.g. `de-DE`. The model for it is downloaded on first use. */
 	locale?: string,
-	/**  Assign speakers with Sortformer (the transcriber does not diarize). */
+	/**  Assign speakers with the diarization model (the transcriber does not diarize). */
 	diarize?: boolean,
-	sortformerModelPath?: string,
 };
 
 export type AppleSpeechStatus = {
@@ -258,9 +257,8 @@ export type CloudAsrOptions = {
 	language?: string,
 	/**  Names and terms to spell right, sent as `keyterms`. */
 	glossary?: string,
-	/**  Label speakers with Sortformer. */
+	/**  Label speakers with the diarization model. */
 	diarize?: boolean,
-	sortformerModelPath?: string,
 };
 
 export type CohereOptions = {
@@ -268,9 +266,8 @@ export type CohereOptions = {
 	/**  ISO 639-1 code; empty, or a language the model lacks, detects it. */
 	language: string,
 	style: CohereStyle,
-	/**  Assign speakers with Sortformer (the model does not diarize). */
+	/**  Assign speakers with the diarization model (the model does not diarize). */
 	diarize: boolean,
-	sortformerModelPath: string,
 };
 
 export type CohereStyle = 
@@ -333,9 +330,8 @@ export type CrisperOptions = {
 	removeFillers?: boolean,
 	/**  Same treatment for `[laughter]`, `[breath]`, `[cough]`, ... */
 	removeVocalEvents?: boolean,
-	/**  Assign speakers with Sortformer (CrisperWhisper does not diarize). */
+	/**  Assign speakers with the diarization model (CrisperWhisper does not diarize). */
 	diarize?: boolean,
-	sortformerModelPath?: string,
 	/**  Honoured by Pro models only; standard weights warn and ignore it. */
 	hotwords?: string[],
 };
@@ -497,9 +493,8 @@ export type NemotronOptions = {
 	mode?: NemotronMode,
 	/**  The project glossary: names and terms to spell right. */
 	glossary?: string,
-	/**  Label speakers (the model's speaker branch, Sortformer as fallback). */
+	/**  Label speakers (the model's speaker branch, the diarization model as fallback). */
 	diarize?: boolean,
-	sortformerModelPath?: string,
 };
 
 export type NemotronStatus = {

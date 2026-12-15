@@ -30,6 +30,7 @@ import {
     assessEngines,
     describeDevice,
     hasRoomForNemotron,
+    recommendedCohereVariant,
     recommendedEngine,
     type EngineRating,
 } from '../utils/setupRecommendation';
@@ -334,6 +335,9 @@ async function finish() {
         asrLanguage: language.value,
         nemotronDiarize: diarize.value,
         cohereDiarize: diarize.value,
+        ...(engine.value === 'cohere'
+            ? { cohereVariant: recommendedCohereVariant(nemotron.status.value) }
+            : {}),
         cloudAsrDiarize: diarize.value,
         appleSpeechDiarize: diarize.value,
         setupWizardVersion: SETUP_WIZARD_VERSION,

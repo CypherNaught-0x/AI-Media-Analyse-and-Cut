@@ -19,7 +19,7 @@ or any OpenAI-compatible endpoint) handles cleanup, translation and clip selecti
 *   **Quick setup wizard**: On first start the app checks what your machine can run (memory, GPU, disk) and walks you through the speech engine, AI provider, EU-only routing and language. Run it again from Settings.
 *   **Nemotron 3.5 Transcribe (recommended)**: NVIDIA's 30B speech-LLM, on your machine or in the cloud via OpenRouter: punctuated transcripts in ~40 languages with word timings, speaker labels and glossary-aware spelling. See [Nemotron 3.5 Transcribe](#nemotron-35-transcribe).
 *   **Cohere Transcribe 2**: Cohere's open 2B speech model, linked into the app: very accurate punctuated transcripts in 14 languages with 10 ms word timings, about 30x real time on an M3 Pro and a 2.4 GB download. See [Cohere Transcribe 2](#cohere-transcribe-2).
-*   **Six speech engines**: Nemotron 3.5, Cohere Transcribe 2, Parakeet (with Sortformer speaker labels), CrisperWhisper (verbatim, keeps every "um"), Apple Speech (macOS 26+, very fast) and Cloud speech-to-text. See [Transcription Backends](#transcription-backends).
+*   **Six speech engines**: Nemotron 3.5, Cohere Transcribe 2, Parakeet, CrisperWhisper (verbatim, keeps every "um"), Apple Speech (macOS 26+, very fast) and Cloud speech-to-text. Engines without speaker labels of their own get them from [Nemotron 3 Diarization](#speaker-labels). See [Transcription Backends](#transcription-backends).
 *   **Composable pipelines**: Run the engine alone, the LLM alone, or a hybrid where the LLM tidies or merges with the engine's transcript. Every pipeline works with every engine.
 *   **OpenRouter with EU-only routing**: One key for cloud speech-to-text and the AI features; optionally keep every request in Europe (`eu.openrouter.ai`). See [Cloud speech-to-text](#cloud-speech-to-text-openrouter).
 *   **Context and glossary**: Describe the recording and list names or jargon to steer spelling.
@@ -180,7 +180,8 @@ green on a machine that has never set one up.
 ## How to Use
 
 1.  **Quick setup**: on first start the setup wizard recommends a speech engine for your
-    machine and sets up an AI provider. Skip it and configure things in Settings instead, or
+    machine (Nemotron 3.5 where a GPU holds it, otherwise Cohere Transcribe 2, Nano below 8 GB
+    of memory) and sets up an AI provider. Skip it and configure things in Settings instead, or
     run it again from Settings → Transcription defaults → **Run setup wizard**.
 
     **Configure API** *(not needed for on-device engines with the Speech Engine Only pipeline)*:
@@ -265,8 +266,8 @@ Used by every pipeline except **LLM Only** — including both hybrids.
 | Engine | Needs | Notes |
 | --- | --- | --- |
 | **Nemotron 3.5** (recommended) | GPU with ~16 GB+ (Apple Silicon: 24 GB+ memory) | NVIDIA's speech-LLM: most accurate, ~40 languages, speakers, follows the glossary. One-time download of 15-37 GB. |
-| **Cohere Transcribe 2** | — (fastest on Apple Silicon) | Very accurate, 14 languages, 10 ms word timings, Sortformer speakers, verbatim or clean. No glossary. 2.4 GB (or 0.5 GB Nano) auto-download. |
-| **Parakeet** | — | Parakeet TDT + Sortformer diarization, word timestamps. Models auto-download. |
+| **Cohere Transcribe 2** (recommended for smaller machines) | — (fastest on Apple Silicon) | Very accurate, 14 languages, 10 ms word timings, speaker labels, verbatim or clean. No glossary. 2.4 GB (or 0.5 GB Nano) auto-download. |
+| **Parakeet** | — | Parakeet TDT with word timestamps and speaker labels. Models auto-download. |
 | **CrisperWhisper** | Python 3.10+ | Verbatim transcription with ~30 ms word timings. **English and German only**, non-commercial licence. |
 | **Apple Speech** | macOS 26+ | macOS's own on-device model: very fast, ~45 locales, word timings. Not verbatim (drops fillers). |
 | **Cloud** | OpenRouter key | Speech-to-text API via OpenRouter (Nemotron, Voxtral, Whisper, …). Optional EU-only routing. The only engine that uploads audio. |
@@ -322,7 +323,8 @@ The instruction always asks for speaker tags, even when speakers are not labelle
 card's plain "verbatim" prompt, the model transcribed only one of two hosts and stopped early.
 
 Recordings longer than 50 minutes are transcribed in chunks split at silences. Their speakers
-are then labelled by Sortformer, because speaker numbers restart in each chunk.
+are then labelled by [Nemotron 3 Diarization](#speaker-labels), because speaker numbers restart in
+each chunk.
 
 > **Licensing**: the weights are released under the [OpenMDW License 1.1](https://huggingface.co/AtomicChat/NVIDIA-Nemotron-3.5-Transcribe-30B-A4B-GGUF/blob/main/LICENSE)
 > (permissive); NeMo-Speech.cpp is Apache-2.0.
@@ -340,7 +342,8 @@ Q8_0 GGUF from [handy-computer](https://huggingface.co/handy-computer/cohere-tra
 (2.4 GB; Nano: 0.5 GB) downloads on the first run, pinned by SHA-256, and resumes if interrupted.
 Pick the size, language and speaker labels in Settings → Speech engines → Cohere Transcribe 2.
 
-*   **Speakers**: the model has no diarization of its own; Sortformer labels up to 4 speakers.
+*   **Speakers**: the model has no diarization of its own; [Nemotron 3 Diarization](#speaker-labels)
+    labels them.
 *   **Fillers**: with *Remove filler words* on, the model writes its *clean* style (no "äh",
     repetitions or false starts); otherwise *verbatim*, so fillers can be cut from the video.
 *   **No glossary or prompt**: the model takes none, so unusual names can come out misspelled
@@ -357,6 +360,31 @@ Measured on an M3 Pro (36 GB), Q8_0:
 | 10 min German, vs. Nemotron 3.5 on the same audio | 6% of words differ after spelling normalisation, mostly clean-style omissions; Nemotron took 152 s, Cohere 18 s |
 | 5 min German, Nano vs. 2B | 1.3% of words differ; 75x real time on Metal |
 
+### Speaker labels
+
+Every engine without its own speaker labels (Cohere, Parakeet, CrisperWhisper, Apple Speech,
+Cloud, and Nemotron on recordings it chunks) gets them from
+[Nemotron 3 Diarization](https://huggingface.co/nvidia/Nemotron-3-Diarization) (OpenMDW-1.1),
+NVIDIA's diarizer for up to 8 speakers, on your machine. It runs through transcribe.cpp, like
+Cohere; the 109 MB Q8_0 GGUF from
+[handy-computer](https://huggingface.co/handy-computer/Nemotron-3-Diarization-gguf) downloads on
+first use, pinned by SHA-256.
+
+It replaced Streaming Sortformer 4spk v2, which earlier versions used. Measured on an M3 Pro,
+release build, both on the same audio:
+
+| Test | Nemotron 3 Diarization | Sortformer v2 |
+| --- | --- | --- |
+| 74 s English two-speaker clip | 0.5 s (142x real time); every turn right | 3.5 s (21x); "Mm-hmm" and "But" on the wrong speaker |
+| 10 min German, four speakers | 1.6 s (381x) | 22 s (27x); the same speaker turns, wrong in the two places they differ |
+| 62 min German panel, four speakers | 9 s (400x) | 143 s (26x); merged two of the guests for long stretches |
+
+NVIDIA reports a lower diarization error rate than Sortformer v2.1 as well (DIHARD III 12.7% vs.
+19.1%, CALLHOME 9.1% vs. 10.3%).
+
+Windows and Linux run it on the CPU. transcribe.cpp can also use Vulkan or CUDA there, but the
+app does not enable them yet.
+
 ### Cloud speech-to-text (OpenRouter)
 
 The **Cloud** engine sends the audio to OpenRouter's
@@ -364,7 +392,7 @@ The **Cloud** engine sends the audio to OpenRouter's
 endpoint. It defaults to `nvidia/nemotron-3.5-transcribe` (about $0.12 per hour of audio) and
 lists every speech-to-text model OpenRouter serves, with prices. Audio is uploaded as 16 kHz
 MP3 in about 10-minute chunks split at silences, three at a time. The glossary is sent as
-`keyterms`. Speakers are labelled by Sortformer on your machine, so labels stay consistent
+`keyterms`. Speakers are labelled by [Nemotron 3 Diarization](#speaker-labels) on your machine, so labels stay consistent
 across chunks whichever provider handles the request.
 
 The OpenRouter key has its own keychain entry. It is shared with the AI model when the AI
@@ -399,7 +427,7 @@ Options (Settings → CrisperWhisper Settings):
 *   **Remove Filler Words** (analysis panel) — drops `[UM]` / `[UH]`. In verbatim mode the
     segment is split at the filler, so the excised span is cut from the exported video too.
 *   **Remove Vocal Events** — same treatment for `[laughter]`, `[breath]`, `[cough]`, `[sigh]`, …
-*   **Identify Speakers** — adds Sortformer diarization; CrisperWhisper itself does not diarize.
+*   **Identify Speakers** — adds labels from [Nemotron 3 Diarization](#speaker-labels); CrisperWhisper itself does not diarize.
 *   **Advanced** — inference backend, device, precision and a Python interpreter override.
 
 Word timings are always requested: the editor cuts on them, and the model adds no measurable
@@ -492,7 +520,7 @@ German in 11 s). Each word comes with its time range.
     **Download** in Settings, and manages it from then on.
 *   **Not verbatim**: fillers ("um", "Mhm") are dropped, so **Remove Filler Words** has nothing
     to cut. Use CrisperWhisper when you want to cut disfluencies out of the video.
-*   **Identify Speakers** adds Sortformer diarization, as for CrisperWhisper.
+*   **Identify Speakers** adds labels from Nemotron 3 Diarization, as for CrisperWhisper.
 
 On the 10 min German panel excerpt it scored 15.4% WER against the hand-corrected transcript
 (CrisperWhisper `large`: 16.7%, penalised for the repetitions it keeps; the reference is an
@@ -547,8 +575,8 @@ To extend blacklist coverage for another language, add a new `xx.txt` file in th
 
 *   **Frontend**: Vue 3, TypeScript, Tailwind CSS
 *   **Backend**: Rust (Tauri 2), FFmpeg, typed IPC bindings generated for the frontend
-*   **On-device models**: ONNX Runtime (Parakeet, Sortformer, YuNet, SFace, RIFE),
-    NeMo-Speech.cpp (Nemotron), transcribe.cpp (Cohere Transcribe 2), a managed Python environment (CrisperWhisper), and a Swift
+*   **On-device models**: ONNX Runtime (Parakeet, YuNet, SFace, RIFE),
+    NeMo-Speech.cpp (Nemotron), transcribe.cpp (Cohere Transcribe 2, Nemotron 3 Diarization), a managed Python environment (CrisperWhisper), and a Swift
     helper for Apple Speech
 *   **AI Integration**: OpenRouter, Google Gemini or any OpenAI-compatible API
 

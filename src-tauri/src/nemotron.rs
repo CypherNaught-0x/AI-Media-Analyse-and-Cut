@@ -26,10 +26,11 @@ use tauri::{Emitter, Manager, State};
 use tokio::io::{AsyncBufReadExt, BufReader};
 
 use crate::device::{self, DeviceInfo};
+use crate::diarization::{diarize, resolve_diarizer};
 use crate::error::AppError;
 use crate::local_asr::{
-    build_transcript_segments, diarize, emit_progress, load_audio_16k_mono,
-    resolve_sortformer_file, speaker_label_for_word, write_wav_16k_mono, WordWithSpeaker,
+    build_transcript_segments, emit_progress, load_audio_16k_mono, speaker_label_for_word,
+    write_wav_16k_mono, WordWithSpeaker,
 };
 use crate::model_download::{ensure_verified_download, VerifiedDownload, HUGGING_FACE};
 use crate::run_control::{run_blocking, RunControl};
@@ -773,9 +774,8 @@ pub struct NemotronOptions {
     pub mode: NemotronMode,
     /// The project glossary: names and terms to spell right.
     pub glossary: String,
-    /// Label speakers (the model's speaker branch, Sortformer as fallback).
+    /// Label speakers (the model's speaker branch, the diarization model as fallback).
     pub diarize: bool,
-    pub sortformer_model_path: String,
 }
 
 fn language_name(code: &str) -> Option<&'static str> {
@@ -1059,10 +1059,10 @@ pub async fn transcribe_with_nemotron(
         })?;
         let decoder = models.join(model_file_name(&variant.file()));
 
-        let sortformer_file = if options.diarize {
+        let diarizer_file = if options.diarize {
             // Only needed if the model's own speaker labels are missing, but
             // resolved up front so a failing download fails fast.
-            Some(resolve_sortformer_file(&window, &options.sortformer_model_path).await?)
+            Some(resolve_diarizer(&window).await?)
         } else {
             None
         };
@@ -1184,15 +1184,15 @@ pub async fn transcribe_with_nemotron(
             }
 
             // Speaker numbers restart in every chunk, so chunked or unlabelled
-            // transcripts are labelled by Sortformer over the whole recording.
-            let needs_sortformer = options.diarize && (!labelled || chunks.len() > 1);
-            if let (true, Some(file)) = (needs_sortformer && !words.is_empty(), sortformer_file) {
+            // transcripts are labelled by the diarization model over the whole recording.
+            let needs_diarizer = options.diarize && (!labelled || chunks.len() > 1);
+            if let (true, Some(file)) = (needs_diarizer && !words.is_empty(), diarizer_file) {
                 check()?;
-                emit_progress(&window, "Running Sortformer diarization...")?;
+                emit_progress(&window, "Identifying speakers...")?;
                 let source = audio_file.clone();
                 let diarization = run_blocking(move || {
                     load_audio_16k_mono(&source)
-                        .and_then(|audio| diarize(&file, audio))
+                        .and_then(|audio| diarize(&file, &audio))
                         .map_err(|error| format!("{error:#}"))
                 })
                 .await

@@ -18,11 +18,12 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use tauri::State;
 
+use crate::diarization::{diarize, resolve_diarizer};
 use crate::error::AppError;
 use crate::helper_process::run_json_helper;
 use crate::local_asr::{
-    build_transcript_segments, diarize, emit_progress, load_audio_16k_mono,
-    resolve_sortformer_file, speaker_label_for_word, write_wav_16k_mono, WordWithSpeaker,
+    build_transcript_segments, emit_progress, load_audio_16k_mono, speaker_label_for_word,
+    write_wav_16k_mono, WordWithSpeaker,
 };
 use crate::run_control::{run_blocking, RunControl};
 use crate::video::TranscriptSegment;
@@ -57,9 +58,8 @@ pub struct AppleSpeechStatus {
 pub struct AppleSpeechOptions {
     /// BCP 47 locale, e.g. `de-DE`. The model for it is downloaded on first use.
     pub locale: String,
-    /// Assign speakers with Sortformer (the transcriber does not diarize).
+    /// Assign speakers with the diarization model (the transcriber does not diarize).
     pub diarize: bool,
-    pub sortformer_model_path: String,
 }
 
 /// One timed word as reported by the helper.
@@ -280,14 +280,14 @@ pub async fn transcribe_with_apple_speech(
 
         // Resolve the diarization model before transcribing so a missing
         // download fails fast.
-        let sortformer_file = if options.diarize {
-            Some(resolve_sortformer_file(&window, &options.sortformer_model_path).await?)
+        let diarizer_file = if options.diarize {
+            Some(resolve_diarizer(&window).await?)
         } else {
             None
         };
 
         // AVAudioFile cannot read most video containers; one FFmpeg pass gives
-        // the helper a WAV and Sortformer the same samples.
+        // the helper a WAV and the diarizer the same samples.
         emit_progress(&window, "Preparing audio for Apple Speech...")?;
         let wav_path = std::env::temp_dir().join(format!(
             "ai-media-cutter-apple-speech-{}.wav",
@@ -317,14 +317,14 @@ pub async fn transcribe_with_apple_speech(
             .await?;
             let result: HelperResult = serde_json::from_value(response)?;
 
-            let diarization = match sortformer_file {
+            let diarization = match diarizer_file {
                 Some(file) if !result.words.is_empty() => {
                     check()?;
-                    emit_progress(&window, "Running Sortformer diarization...")?;
+                    emit_progress(&window, "Identifying speakers...")?;
                     let wav_path = wav_path.clone();
                     run_blocking(move || {
                         load_audio_16k_mono(&wav_path)
-                            .and_then(|audio| diarize(&file, audio))
+                            .and_then(|audio| diarize(&file, &audio))
                             .map_err(|error| format!("{error:#}"))
                     })
                     .await
@@ -348,7 +348,7 @@ pub async fn transcribe_with_apple_speech(
 /// Turn the helper's timed words into editor-ready segments.
 pub fn build_segments(
     words: &[HelperWord],
-    diarization: &[parakeet_rs::sortformer::SpeakerSegment],
+    diarization: &[crate::diarization::SpeakerSegment],
 ) -> Vec<TranscriptSegment> {
     let words: Vec<WordWithSpeaker> = words
         .iter()
@@ -356,7 +356,7 @@ pub fn build_segments(
             start: word.start,
             end: word.end.max(word.start),
             text: word.text.clone(),
-            // The transcriber does not diarize; without Sortformer everything
+            // The transcriber does not diarize; without diarization everything
             // is attributed to a single speaker.
             speaker: if diarization.is_empty() {
                 "Speaker 1".to_string()

@@ -229,7 +229,6 @@ export interface LastAnalyzedSettings {
     transcriptionBackend: TranscriptionBackend;
     localEngine: LocalEngine;
     parakeetModelPath: string;
-    sortformerModelPath: string;
     /**
      * Serialized CrisperWhisper options that affect the transcript. Kept as one
      * opaque string so adding a model option does not require touching session
@@ -257,7 +256,6 @@ export interface TranscriptWorkspaceState {
         transcriptionBackend: TranscriptionBackend;
         localEngine: LocalEngine;
         parakeetModelPath: string;
-        sortformerModelPath: string;
     };
 }
 

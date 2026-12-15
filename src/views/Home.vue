@@ -80,7 +80,6 @@ const WORKSPACE_SETTING_KEYS = [
     'transcriptionBackend',
     'localEngine',
     'parakeetModelPath',
-    'sortformerModelPath',
 ] as const satisfies readonly (keyof WorkspaceSettings)[];
 
 function defaultWorkspaceSettings(): WorkspaceSettings {
@@ -89,7 +88,6 @@ function defaultWorkspaceSettings(): WorkspaceSettings {
         transcriptionBackend: settings.value.transcriptionBackend ?? 'llm',
         localEngine: settings.value.localEngine ?? 'parakeet',
         parakeetModelPath: settings.value.parakeetModelPath ?? '',
-        sortformerModelPath: settings.value.sortformerModelPath ?? '',
     };
 }
 
@@ -241,7 +239,6 @@ function currentParakeetCacheKey(): string {
         // the hybrids reuses the cache instead of re-transcribing.
         localEngine: workspaceSettings.value.localEngine,
         parakeetModelPath: workspaceSettings.value.parakeetModelPath,
-        sortformerModelPath: workspaceSettings.value.sortformerModelPath,
         crisperSignature: currentEngineSignature(),
     });
 }
@@ -284,10 +281,9 @@ const localEngineDisplay = computed(() => {
         const region = settings.value.openRouterEuOnly ? 'OpenRouter EU' : 'OpenRouter';
         return `${settings.value.cloudAsrModel} via ${region}`;
     }
-    const usesCustomPaths =
-        workspaceSettings.value.parakeetModelPath.trim() ||
-        workspaceSettings.value.sortformerModelPath.trim();
-    return usesCustomPaths ? 'Parakeet-RS (local)' : 'Parakeet-RS (auto-download)';
+    return workspaceSettings.value.parakeetModelPath.trim()
+        ? 'Parakeet-RS (local)'
+        : 'Parakeet-RS (auto-download)';
 });
 
 const currentModelDisplay = computed(() => {
@@ -347,8 +343,6 @@ const settingsChanged = computed(() => {
         workspaceSettings.value.localEngine !== lastAnalyzedSettings.value.localEngine ||
         workspaceSettings.value.parakeetModelPath !==
             lastAnalyzedSettings.value.parakeetModelPath ||
-        workspaceSettings.value.sortformerModelPath !==
-            lastAnalyzedSettings.value.sortformerModelPath ||
         currentEngineSignature() !== lastAnalyzedSettings.value.crisperSignature ||
         context.value !== lastAnalyzedSettings.value.context ||
         workspaceSettings.value.glossary !== lastAnalyzedSettings.value.glossary ||
@@ -391,7 +385,6 @@ const transcriptWorkspaceState = computed<TranscriptWorkspaceState>(() => ({
         transcriptionBackend: workspaceSettings.value.transcriptionBackend,
         localEngine: workspaceSettings.value.localEngine,
         parakeetModelPath: workspaceSettings.value.parakeetModelPath,
-        sortformerModelPath: workspaceSettings.value.sortformerModelPath,
     },
 }));
 
@@ -775,7 +768,6 @@ async function loadTranscript() {
                 transcriptionBackend: workspaceSettings.value.transcriptionBackend ?? 'llm',
                 localEngine: workspaceSettings.value.localEngine ?? 'parakeet',
                 parakeetModelPath: workspaceSettings.value.parakeetModelPath ?? '',
-                sortformerModelPath: workspaceSettings.value.sortformerModelPath ?? '',
                 crisperSignature: currentEngineSignature(),
             };
         }
@@ -793,9 +785,6 @@ async function loadTranscript() {
         }
         if (parsed.parakeetModelPath !== undefined) {
             workspaceSettings.value.parakeetModelPath = parsed.parakeetModelPath;
-        }
-        if (parsed.sortformerModelPath !== undefined) {
-            workspaceSettings.value.sortformerModelPath = parsed.sortformerModelPath;
         }
 
         status.value = 'Loaded existing transcript and settings.';
@@ -1196,7 +1185,6 @@ async function transcribeWithLocalEngine(
                   mode: removeFillerWords.value ? 'readable' : 'verbatim',
                   glossary: workspaceSettings.value.glossary,
                   diarize: settings.value.nemotronDiarize,
-                  sortformerModelPath: workspaceSettings.value.sortformerModelPath,
               })
             : engine === 'cohere'
               ? await commands.transcribeWithCohere(runId, analysisAudioPath, {
@@ -1206,7 +1194,6 @@ async function transcribeWithLocalEngine(
                     // fillers so they can be cut; clean leaves them out.
                     style: removeFillerWords.value ? 'clean' : 'verbatim',
                     diarize: settings.value.cohereDiarize,
-                    sortformerModelPath: workspaceSettings.value.sortformerModelPath,
                 })
               : engine === 'cloud'
                 ? await commands.transcribeWithCloudAsr(runId, analysisAudioPath, {
@@ -1215,7 +1202,6 @@ async function transcribeWithLocalEngine(
                       language: settings.value.asrLanguage,
                       glossary: workspaceSettings.value.glossary,
                       diarize: settings.value.cloudAsrDiarize,
-                      sortformerModelPath: workspaceSettings.value.sortformerModelPath,
                   })
                 : await transcribeWithBuiltInEngine(runId, analysisAudioPath, engine);
 
@@ -1237,7 +1223,6 @@ async function transcribeWithBuiltInEngine(
         ? await commands.transcribeWithAppleSpeech(runId, analysisAudioPath, {
               locale: appleSpeechLocale(settings.value.appleSpeechLocale),
               diarize: settings.value.appleSpeechDiarize,
-              sortformerModelPath: workspaceSettings.value.sortformerModelPath,
           })
         : engine === 'crisper'
           ? await commands.transcribeWithCrisper(runId, analysisAudioPath, {
@@ -1254,13 +1239,11 @@ async function transcribeWithBuiltInEngine(
                 removeFillers: removeFillerWords.value,
                 removeVocalEvents: settings.value.crisperRemoveVocalEvents,
                 diarize: settings.value.crisperDiarize,
-                sortformerModelPath: workspaceSettings.value.sortformerModelPath,
             })
           : await commands.transcribeWithParakeet(
                 runId,
                 analysisAudioPath,
                 workspaceSettings.value.parakeetModelPath,
-                workspaceSettings.value.sortformerModelPath,
             );
 }
 
@@ -1497,7 +1480,6 @@ async function processFile() {
             transcriptionBackend: workspaceSettings.value.transcriptionBackend,
             localEngine: workspaceSettings.value.localEngine,
             parakeetModelPath: workspaceSettings.value.parakeetModelPath,
-            sortformerModelPath: workspaceSettings.value.sortformerModelPath,
             crisperSignature: currentEngineSignature(),
         };
 

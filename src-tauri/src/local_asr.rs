@@ -2,18 +2,17 @@
 //!
 //! Parakeet TDT and CrisperWhisper both produce a flat stream of timed words
 //! and both need the same downstream treatment: 16 kHz mono audio, optional
-//! Sortformer diarization, punctuation normalisation, and grouping into the
+//! speaker diarization, punctuation normalisation, and grouping into the
 //! `TranscriptSegment`s the rest of the app edits. Everything model-agnostic
 //! lives here so the two backends cannot drift apart.
 
 use anyhow::{anyhow, Context, Result};
 use ffmpeg_sidecar::paths::ffmpeg_path;
 use hound::WavReader;
-use parakeet_rs::sortformer::{DiarizationConfig, Sortformer, SpeakerSegment};
 use std::path::{Path, PathBuf};
 use tauri::{Emitter, Manager};
 
-use crate::model_download::{ensure_pinned_file, HUGGING_FACE, SORTFORMER_V2};
+use crate::diarization::SpeakerSegment;
 use crate::time_utils::format_time;
 use crate::video::{TranscriptSegment, TranscriptWord};
 use parakeet_rs::ExecutionConfig;
@@ -363,38 +362,7 @@ pub(crate) fn model_root(window: &tauri::Window, subdirectory: &str) -> Result<P
         .map(|path| path.join("models").join(subdirectory))
 }
 
-/// Resolve (downloading on first use) the Sortformer diarization model file.
-/// An explicit user-provided path always wins.
-pub(crate) async fn resolve_sortformer_file(
-    window: &tauri::Window,
-    sortformer_model_path: &str,
-) -> Result<PathBuf> {
-    let trimmed = sortformer_model_path.trim();
-    if !trimmed.is_empty() {
-        return Ok(PathBuf::from(trimmed));
-    }
-
-    let sortformer_file = model_root(window, "parakeet-rs")?.join(SORTFORMER_V2.file_name());
-    if let Some(parent) = sortformer_file.parent() {
-        tokio::fs::create_dir_all(parent).await?;
-    }
-
-    ensure_pinned_file(
-        &crate::http::http_client(),
-        HUGGING_FACE,
-        &SORTFORMER_V2,
-        &sortformer_file,
-        &|message| {
-            let _ = emit_progress(window, message);
-        },
-    )
-    .await?;
-
-    Ok(sortformer_file)
-}
-
-/// Run Sortformer speaker diarization over 16 kHz mono samples.
-/// Execution settings for the ONNX speech models (Parakeet TDT, Sortformer).
+/// Execution settings for the ONNX speech model (Parakeet TDT).
 ///
 /// CPU only, by measurement (`parakeet::profiling`, 74 s of speech on an
 /// M-series Mac): CPU runs at ~37x real time, the CoreML provider at ~6.6x,
@@ -405,31 +373,6 @@ pub(crate) async fn resolve_sortformer_file(
 pub(crate) fn onnx_execution_config() -> ExecutionConfig {
     let logical = std::thread::available_parallelism().map_or(4, |n| n.get());
     ExecutionConfig::default().with_intra_threads((logical / 2).clamp(4, 8))
-}
-
-pub(crate) fn diarize(sortformer_file: &Path, audio: Vec<f32>) -> Result<Vec<SpeakerSegment>> {
-    if !sortformer_file.is_file() {
-        return Err(anyhow!(
-            "Sortformer model path must be a file: {}",
-            sortformer_file.display()
-        ));
-    }
-
-    let mut sortformer = Sortformer::with_config(
-        sortformer_file,
-        Some(onnx_execution_config()),
-        DiarizationConfig::callhome(),
-    )
-    .with_context(|| {
-        format!(
-            "Failed to load Sortformer model '{}'",
-            sortformer_file.display()
-        )
-    })?;
-
-    sortformer
-        .diarize(audio, SAMPLE_RATE as u32, 1)
-        .context("Sortformer diarization failed")
 }
 
 #[cfg(test)]
@@ -557,7 +500,7 @@ mod tests {
         assert_eq!(format_timestamp(3666.72), "01:01:06.720");
     }
 
-    /// Sortformer reports speaker boundaries in samples at 16 kHz.
+    /// Diarization reports speaker boundaries in samples at 16 kHz.
     fn speaker_segment(speaker_id: usize, start_seconds: f32, end_seconds: f32) -> SpeakerSegment {
         SpeakerSegment {
             speaker_id,

@@ -4,7 +4,7 @@
 //! The model writes punctuated text in 14 languages, verbatim (fillers and
 //! repetitions kept) or clean, and times every word at 10 ms from two heads on
 //! its encoder. It does not diarize and takes no glossary or prompt, so
-//! speakers come from Sortformer, as for Parakeet.
+//! speakers come from the diarization model, as for Parakeet.
 
 use anyhow::{anyhow, Context, Result};
 use serde::Deserialize;
@@ -15,10 +15,11 @@ use std::time::Duration;
 use tauri::State;
 use transcribe_cpp::{CancelToken, Model, RunOptions, TimestampKind, TranscriptStyle};
 
+use crate::diarization::{diarize, resolve_diarizer};
 use crate::error::AppError;
 use crate::local_asr::{
-    build_transcript_segments, diarize, emit_progress, load_audio_16k_mono, model_root,
-    resolve_sortformer_file, speaker_label_for_word, WordWithSpeaker, SAMPLE_RATE,
+    build_transcript_segments, emit_progress, load_audio_16k_mono, model_root,
+    speaker_label_for_word, WordWithSpeaker, SAMPLE_RATE,
 };
 use crate::model_download::{ensure_pinned_file, PinnedFile, HUGGING_FACE};
 use crate::run_control::{run_blocking, RunControl};
@@ -95,9 +96,8 @@ pub struct CohereOptions {
     /// ISO 639-1 code; empty, or a language the model lacks, detects it.
     pub language: String,
     pub style: CohereStyle,
-    /// Assign speakers with Sortformer (the model does not diarize).
+    /// Assign speakers with the diarization model (the model does not diarize).
     pub diarize: bool,
-    pub sortformer_model_path: String,
 }
 
 /// The language hint to pass, or `None` for auto-detection.
@@ -289,8 +289,8 @@ pub async fn transcribe_with_cohere(
 
     // Resolve both downloads first so a missing one fails before the work.
     let model_file = resolve_model_file(&window, options.variant).await?;
-    let sortformer_file = if options.diarize {
-        Some(resolve_sortformer_file(&window, &options.sortformer_model_path).await?)
+    let diarizer_file = if options.diarize {
+        Some(resolve_diarizer(&window).await?)
     } else {
         None
     };
@@ -311,13 +311,13 @@ pub async fn transcribe_with_cohere(
             (run_id, &run_control),
         )?;
 
-        let diarization = match sortformer_file {
+        let diarization = match diarizer_file {
             Some(file) if !words.is_empty() => {
                 run_control
                     .ensure_active(run_id)
                     .map_err(|error| anyhow!(error))?;
-                emit_progress(&window, "Running Sortformer diarization...")?;
-                diarize(&file, audio)?
+                emit_progress(&window, "Identifying speakers...")?;
+                diarize(&file, &audio)?
             }
             _ => Vec::new(),
         };
@@ -408,7 +408,6 @@ mod tests {
             language: "de".into(),
             style: CohereStyle::Clean,
             diarize: false,
-            sortformer_model_path: String::new(),
         };
         let started = std::time::Instant::now();
         let words = transcribe_blocking(

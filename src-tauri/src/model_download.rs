@@ -42,14 +42,6 @@ impl PinnedFile {
 const PARAKEET_RS: &str = "altunenes/parakeet-rs";
 const PARAKEET_RS_REVISION: &str = "4d2a8bc71f5c896ec40faa59732e6716295edaf2";
 
-pub(crate) const SORTFORMER_V2: PinnedFile = PinnedFile {
-    repo: PARAKEET_RS,
-    revision: PARAKEET_RS_REVISION,
-    path: "diar_streaming_sortformer_4spk-v2.onnx",
-    sha256: "cc520901a8cc25a8d7f7c2c8561a465709b67dd4f1df0572a97530087f3fbc73",
-    size: 492_243_002,
-};
-
 pub(crate) const PARAKEET_TDT_INT8: [PinnedFile; 3] = [
     PinnedFile {
         repo: PARAKEET_RS,
@@ -363,10 +355,6 @@ mod tests {
         assert_eq!(
             PARAKEET_TDT_INT8[0].url(HUGGING_FACE),
             "https://huggingface.co/altunenes/parakeet-rs/resolve/4d2a8bc71f5c896ec40faa59732e6716295edaf2/tdt/encoder-model.int8.onnx?download=1"
-        );
-        assert_eq!(
-            SORTFORMER_V2.file_name(),
-            "diar_streaming_sortformer_4spk-v2.onnx"
         );
     }
 }

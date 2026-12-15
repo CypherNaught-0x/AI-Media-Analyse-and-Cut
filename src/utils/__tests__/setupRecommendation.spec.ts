@@ -4,6 +4,7 @@ import {
     assessEngines,
     describeDevice,
     hasRoomForNemotron,
+    recommendedCohereVariant,
     recommendedEngine,
 } from '../setupRecommendation';
 
@@ -57,9 +58,20 @@ describe('setup recommendation', () => {
     it('recommends Nemotron on device when the GPU holds it, else in the cloud', () => {
         expect(recommendedEngine(status('good'))).toBe('nemotron');
         expect(recommendedEngine(status('tight'))).toBe('nemotron');
-        expect(recommendedEngine(status('slow'))).toBe('cloud');
-        expect(recommendedEngine(status('unsupported'))).toBe('cloud');
-        expect(recommendedEngine(null)).toBe('cloud');
+        expect(recommendedEngine(status('slow'))).toBe('cohere');
+        expect(recommendedEngine(status('unsupported'))).toBe('cohere');
+        expect(recommendedEngine(null)).toBe('cohere');
+    });
+
+    it('picks Cohere Nano only on machines with little memory', () => {
+        const base = status('slow');
+        const small = { ...base, device: { ...base.device, totalMemoryGb: 4 } };
+        const large = { ...base, device: { ...base.device, totalMemoryGb: 16 } };
+        expect(recommendedCohereVariant(small)).toBe('nano');
+        expect(recommendedCohereVariant(large)).toBe('large');
+        expect(recommendedCohereVariant(null)).toBe('large');
+        const note = assessEngines(small, null, false).find((e) => e.engine === 'cohere')!.note;
+        expect(note).toContain('0.5 GB download');
     });
 
     it('rates every offered engine for this machine', () => {

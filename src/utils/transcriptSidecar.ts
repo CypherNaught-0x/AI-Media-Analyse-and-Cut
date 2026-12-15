@@ -38,7 +38,6 @@ export interface ParsedTranscriptSidecar {
     transcriptionBackend?: TranscriptionBackend;
     localEngine?: LocalEngine;
     parakeetModelPath?: string;
-    sortformerModelPath?: string;
     viralClips?: SavedViralClips;
 }
 
@@ -101,10 +100,6 @@ export function parseTranscriptSidecar(
             : migrateTranscriptionBackend(sidecar.transcriptionBackend)?.localEngine,
         parakeetModelPath:
             typeof sidecar.parakeetModelPath === 'string' ? sidecar.parakeetModelPath : undefined,
-        sortformerModelPath:
-            typeof sidecar.sortformerModelPath === 'string'
-                ? sidecar.sortformerModelPath
-                : undefined,
         viralClips: parseViralClips(sidecar.viralClips),
     };
 }
@@ -149,7 +144,6 @@ export function buildTranscriptSidecar(
         transcriptionBackend: transcriptWorkspace.settingsSnapshot.transcriptionBackend,
         localEngine: transcriptWorkspace.settingsSnapshot.localEngine,
         parakeetModelPath: transcriptWorkspace.settingsSnapshot.parakeetModelPath,
-        sortformerModelPath: transcriptWorkspace.settingsSnapshot.sortformerModelPath,
         ...(hasViralClips ? { viralClips } : {}),
     };
 }

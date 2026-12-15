@@ -23,7 +23,6 @@ export function createDefaultLastAnalyzedSettings(): LastAnalyzedSettings {
         transcriptionBackend: 'llm',
         localEngine: 'parakeet',
         parakeetModelPath: '',
-        sortformerModelPath: '',
         crisperSignature: '',
     };
 }
@@ -99,7 +98,6 @@ export function createDefaultTranscriptWorkspaceState(): TranscriptWorkspaceStat
             transcriptionBackend: 'llm',
             localEngine: 'parakeet',
             parakeetModelPath: '',
-            sortformerModelPath: '',
         },
     };
 }
@@ -183,7 +181,6 @@ function normalizeTranscriptWorkspace(
         transcriptionBackend?: LastAnalyzedSettings['transcriptionBackend'];
         localEngine?: LocalEngine;
         parakeetModelPath?: string;
-        sortformerModelPath?: string;
     };
 
     return {
@@ -211,13 +208,6 @@ function normalizeTranscriptWorkspace(
                         typeof raw.settingsSnapshot.parakeetModelPath === 'string'
                       ? raw.settingsSnapshot.parakeetModelPath
                       : defaults.settingsSnapshot.parakeetModelPath,
-            sortformerModelPath:
-                typeof raw.sortformerModelPath === 'string'
-                    ? raw.sortformerModelPath
-                    : isRecord(raw.settingsSnapshot) &&
-                        typeof raw.settingsSnapshot.sortformerModelPath === 'string'
-                      ? raw.settingsSnapshot.sortformerModelPath
-                      : defaults.settingsSnapshot.sortformerModelPath,
         },
     };
 }

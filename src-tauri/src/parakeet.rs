@@ -2,11 +2,11 @@ use anyhow::{anyhow, Context, Result};
 use parakeet_rs::{ParakeetTDT, TimedToken, TimestampMode, Transcriber};
 use std::path::{Path, PathBuf};
 
+use crate::diarization::{diarize, resolve_diarizer};
 use crate::error::AppError;
 use crate::local_asr::{
-    build_transcript_segments, diarize, emit_progress, load_audio_16k_mono, model_root,
-    onnx_execution_config, resolve_sortformer_file, speaker_label_for_word, WordWithSpeaker,
-    SAMPLE_RATE,
+    build_transcript_segments, emit_progress, load_audio_16k_mono, model_root,
+    onnx_execution_config, speaker_label_for_word, WordWithSpeaker, SAMPLE_RATE,
 };
 use crate::model_download::{ensure_pinned_file, HUGGING_FACE, PARAKEET_TDT_INT8};
 use crate::run_control::{run_blocking, RunControl};
@@ -91,7 +91,7 @@ fn transcribe_words(
 
 /// Resolve (and download on first use) the Parakeet TDT model directory only.
 /// Used both by full transcription and by the lightweight split-point detection
-/// path, which deliberately skips the Sortformer diarization model.
+/// path, which deliberately skips the diarization model.
 async fn resolve_parakeet_dir(
     window: &tauri::Window,
     parakeet_model_path: &str,
@@ -123,12 +123,11 @@ async fn resolve_parakeet_dir(
 async fn resolve_model_paths(
     window: &tauri::Window,
     parakeet_model_path: &str,
-    sortformer_model_path: &str,
 ) -> Result<(PathBuf, PathBuf)> {
     let parakeet_dir = resolve_parakeet_dir(window, parakeet_model_path).await?;
-    let sortformer_file = resolve_sortformer_file(window, sortformer_model_path).await?;
+    let diarizer = resolve_diarizer(window).await?;
 
-    Ok((parakeet_dir, sortformer_file))
+    Ok((parakeet_dir, diarizer))
 }
 
 /// Transcribe with Parakeet TDT only (no diarization) and return the sorted
@@ -202,15 +201,13 @@ pub async fn transcribe_with_parakeet(
     window: tauri::Window,
     audio_path: String,
     parakeet_model_path: String,
-    sortformer_model_path: String,
     run_control: State<'_, RunControl>,
 ) -> Result<Vec<TranscriptSegment>, AppError> {
     run_control.ensure_active(run_id)?;
     let run_control = run_control.inner().clone();
-    let (resolved_parakeet_dir, resolved_sortformer_file) =
-        resolve_model_paths(&window, &parakeet_model_path, &sortformer_model_path)
-            .await
-            .map_err(|error| error.to_string())?;
+    let (resolved_parakeet_dir, diarizer) = resolve_model_paths(&window, &parakeet_model_path)
+        .await
+        .map_err(|error| error.to_string())?;
 
     // Audio decoding and both ONNX models are CPU-bound for minutes on long
     // recordings; keep them off the async runtime.
@@ -240,8 +237,8 @@ pub async fn transcribe_with_parakeet(
             .with_context(|| format!("Failed to load audio '{}'", audio_file.display()))?;
 
         check()?;
-        emit_progress(&window, "Running Sortformer diarization...")?;
-        let diarization = diarize(&resolved_sortformer_file, audio.clone())?;
+        emit_progress(&window, "Identifying speakers...")?;
+        let diarization = diarize(&diarizer, &audio)?;
 
         check()?;
         emit_progress(&window, "Loading Parakeet TDT...")?;
@@ -278,7 +275,6 @@ pub async fn transcribe_with_parakeet(
 #[cfg(test)]
 mod profiling {
     use super::*;
-    use parakeet_rs::sortformer::{DiarizationConfig, Sortformer};
     use parakeet_rs::ExecutionConfig as ModelConfig;
     #[cfg(feature = "profile-coreml")]
     use parakeet_rs::ExecutionProvider;
@@ -388,7 +384,7 @@ mod profiling {
         }
     }
 
-    /// Times Sortformer and Parakeet TDT on the 74 s test recording under
+    /// Times Parakeet TDT on the 74 s test recording under
     /// different execution configs (see `onnx_execution_config`). Needs the
     /// downloaded models; add `--features profile-coreml` to include CoreML:
     /// `cargo test --release --lib profiling -- --ignored --nocapture`
@@ -419,19 +415,6 @@ mod profiling {
 
         for (name, config) in configs {
             let started = Instant::now();
-            let mut sortformer = Sortformer::with_config(
-                dir.join("diar_streaming_sortformer_4spk-v2.onnx"),
-                Some(config.clone()),
-                DiarizationConfig::callhome(),
-            )
-            .unwrap();
-            let loaded = started.elapsed();
-            sortformer
-                .diarize(audio.clone(), SAMPLE_RATE as u32, 1)
-                .unwrap();
-            let diarized = started.elapsed() - loaded;
-
-            let started = Instant::now();
             let mut tdt =
                 ParakeetTDT::from_pretrained(dir.join(DEFAULT_TDT_DIR_NAME), Some(config)).unwrap();
             let tdt_loaded = started.elapsed();
@@ -446,9 +429,7 @@ mod profiling {
             let transcribed = started.elapsed() - tdt_loaded;
 
             println!(
-                "{name:>10}: sortformer load {:>5.2}s run {:>5.2}s | tdt load {:>5.2}s run {:>5.2}s ({:.1}x realtime, {} tokens)",
-                loaded.as_secs_f32(),
-                diarized.as_secs_f32(),
+                "{name:>10}: tdt load {:>5.2}s run {:>5.2}s ({:.1}x realtime, {} tokens)",
                 tdt_loaded.as_secs_f32(),
                 transcribed.as_secs_f32(),
                 seconds / transcribed.as_secs_f32(),

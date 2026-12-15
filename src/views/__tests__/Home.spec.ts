@@ -45,7 +45,6 @@ const defaultMockSettings = () => ({
     transcriptionBackend: 'llm',
     localEngine: 'parakeet',
     parakeetModelPath: '',
-    sortformerModelPath: '',
 });
 const mockSettings = ref<Record<string, unknown>>(defaultMockSettings());
 const mockApiKeyStored = ref(true);
@@ -132,7 +131,6 @@ function buildSession(inputPath = '/tmp/source.mp4'): EditSessionV1 {
                 transcriptionBackend: 'llm',
                 localEngine: 'parakeet',
                 parakeetModelPath: '',
-                sortformerModelPath: '',
                 crisperSignature: '',
             },
             rawParakeetSegments: [],
@@ -142,7 +140,6 @@ function buildSession(inputPath = '/tmp/source.mp4'): EditSessionV1 {
                 transcriptionBackend: 'llm',
                 localEngine: 'parakeet',
                 parakeetModelPath: '',
-                sortformerModelPath: '',
             },
         },
         clipWorkspace: {
@@ -289,7 +286,6 @@ describe('Home.vue', () => {
             transcriptionBackend: 'hybrid',
             localEngine: 'crisper',
             parakeetModelPath: '/models/parakeet',
-            sortformerModelPath: '',
         };
         localStorage.setItem('home-edit-session-v1', JSON.stringify(session));
 

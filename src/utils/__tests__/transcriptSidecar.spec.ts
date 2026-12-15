@@ -52,7 +52,6 @@ describe('transcriptSidecar', () => {
                 transcriptionBackend: 'llm',
                 localEngine: 'parakeet',
                 parakeetModelPath: '',
-                sortformerModelPath: '',
             },
         };
 
@@ -71,7 +70,6 @@ describe('transcriptSidecar', () => {
             inputPath: '/tmp/audio.mp3',
             trimSilence: true,
             parakeetModelPath: '',
-            sortformerModelPath: '',
         });
         const workspace: TranscriptWorkspaceState = {
             inputPath: '/tmp/audio.mp3',
@@ -92,7 +90,6 @@ describe('transcriptSidecar', () => {
                 transcriptionBackend: 'hybrid',
                 localEngine: 'parakeet',
                 parakeetModelPath: '',
-                sortformerModelPath: '',
             },
         };
 

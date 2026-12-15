@@ -349,6 +349,7 @@ mod cloud_asr;
 mod cohere;
 pub mod crisper;
 mod device;
+mod diarization;
 pub(crate) mod encoders;
 pub mod error;
 mod face_identity;

@@ -165,16 +165,31 @@ describe('SetupWizard', () => {
         expect(invokeMock).not.toHaveBeenCalledWith('install_nemotron', expect.anything());
     });
 
-    it('falls back to the cloud, which needs an OpenRouter key', async () => {
+    it('recommends Cohere on a machine Nemotron does not fit', async () => {
         nemotronRating = 'unsupported';
         const wrapper = await mountWizard();
         expect(wrapper.get('[data-testid="wizard-assessment-nemotron"]').text()).toContain(
             'Not on this machine',
         );
+        expect(wrapper.get('[data-testid="wizard-assessment-cohere"]').text()).toContain(
+            'Recommended',
+        );
 
         await button(wrapper, 'wizard-next').trigger('click');
-        expect(wrapper.get('[role="radio"][aria-checked="true"]').text()).toContain('cloud');
+        expect(wrapper.get('[role="radio"][aria-checked="true"]').text()).toContain('Cohere');
         expect(wrapper.find('[data-testid="wizard-engine-nemotron"]').exists()).toBe(false);
+
+        // On the device, so no key is needed to go on.
+        await button(wrapper, 'wizard-next').trigger('click');
+        expect(button(wrapper, 'wizard-next').attributes('disabled')).toBeUndefined();
+    });
+
+    it('still offers the cloud, which needs an OpenRouter key', async () => {
+        nemotronRating = 'unsupported';
+        const wrapper = await mountWizard();
+        await button(wrapper, 'wizard-next').trigger('click');
+        await wrapper.get('[data-testid="wizard-engine-cloud"]').trigger('click');
+        expect(wrapper.get('[role="radio"][aria-checked="true"]').text()).toContain('cloud');
 
         await button(wrapper, 'wizard-next').trigger('click');
         expect(button(wrapper, 'wizard-next').attributes('disabled')).toBeDefined();

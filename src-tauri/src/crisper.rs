@@ -26,13 +26,12 @@ use std::process::Stdio;
 use tauri::Manager;
 use tokio::io::{AsyncBufReadExt, BufReader};
 
-use parakeet_rs::sortformer::SpeakerSegment;
-
+use crate::diarization::{diarize, resolve_diarizer, SpeakerSegment};
 use crate::error::AppError;
 use crate::helper_process::run_json_helper;
 use crate::local_asr::{
-    build_transcript_segments_from_runs, diarize, emit_progress, load_audio_16k_mono,
-    resolve_sortformer_file, speaker_label_for_word, write_wav_16k_mono, WordWithSpeaker,
+    build_transcript_segments_from_runs, emit_progress, load_audio_16k_mono,
+    speaker_label_for_word, write_wav_16k_mono, WordWithSpeaker,
 };
 use crate::path_guard::looks_like_python;
 #[cfg(all(test, unix))]
@@ -86,9 +85,8 @@ pub struct CrisperOptions {
     pub remove_fillers: bool,
     /// Same treatment for `[laughter]`, `[breath]`, `[cough]`, ...
     pub remove_vocal_events: bool,
-    /// Assign speakers with Sortformer (CrisperWhisper does not diarize).
+    /// Assign speakers with the diarization model (CrisperWhisper does not diarize).
     pub diarize: bool,
-    pub sortformer_model_path: String,
     /// Honoured by Pro models only; standard weights warn and ignore it.
     pub hotwords: Vec<String>,
 }
@@ -807,8 +805,8 @@ async fn transcribe_and_build(
 ) -> Result<Vec<TranscriptSegment>> {
     // Resolve the diarization model before the long transcription so a missing
     // download fails fast rather than after minutes of inference.
-    let sortformer_file = if options.diarize {
-        Some(resolve_sortformer_file(window, &options.sortformer_model_path).await?)
+    let diarizer_file = if options.diarize {
+        Some(resolve_diarizer(window).await?)
     } else {
         None
     };
@@ -860,19 +858,19 @@ async fn transcribe_and_build(
         ));
     }
 
-    let diarization = match sortformer_file {
+    let diarization = match diarizer_file {
         Some(file) => {
             let (run_id, run_control) = run;
             run_control
                 .ensure_active(run_id)
                 .map_err(|error| anyhow!(error))?;
-            emit_progress(window, "Running Sortformer diarization...")?;
-            // Decoding and Sortformer are CPU-bound; keep them off the async
+            emit_progress(window, "Identifying speakers...")?;
+            // Decoding and diarization are CPU-bound; keep them off the async
             // runtime threads.
             let wav_path = wav_path.to_path_buf();
             run_blocking(move || {
                 load_audio_16k_mono(&wav_path)
-                    .and_then(|audio| diarize(&file, audio))
+                    .and_then(|audio| diarize(&file, &audio))
                     .map_err(|error| format!("{error:#}"))
             })
             .await
@@ -904,7 +902,7 @@ pub fn build_segments(
                 || (options.remove_vocal_events && word.vocal_event),
         );
 
-        // CrisperWhisper does not diarize; without Sortformer everything is
+        // CrisperWhisper does not diarize; without diarization everything is
         // attributed to a single speaker.
         let speaker = if diarization.is_empty() {
             "Speaker 1".to_string()
@@ -928,7 +926,7 @@ pub fn build_segments(
 mod tests {
     use super::*;
 
-    /// Sortformer reports boundaries in samples at 16 kHz.
+    /// Diarization reports boundaries in samples at 16 kHz.
     const SAMPLE_RATE_F32: f32 = 16_000.0;
 
     fn word(start: f32, end: f32, text: &str) -> WordWithSpeaker {

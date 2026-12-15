@@ -26,7 +26,6 @@ export interface LLMSettings {
     /** Which local model the non-`llm` pipelines run. */
     localEngine: LocalEngine;
     parakeetModelPath: string;
-    sortformerModelPath: string;
     /** Size shorthand (`large`/`medium`/`turbo`/`small`), HF id, or local path. */
     crisperModel: string;
     /** CrisperWhisper 2.0 is published for English and German only. */
@@ -40,27 +39,27 @@ export interface LLMSettings {
     crisperComputeType: string;
     /** Strip `[laughter]`, `[breath]`, `[cough]`, ... from the transcript. */
     crisperRemoveVocalEvents: boolean;
-    /** Attribute speakers with Sortformer; CrisperWhisper does not diarize. */
+    /** Attribute speakers with the diarization model; CrisperWhisper does not diarize. */
     crisperDiarize: boolean;
     /** Interpreter override; empty uses the app-managed environment. */
     crisperPythonPath: string;
     /** BCP 47 locale for Apple Speech; empty follows the system language. */
     appleSpeechLocale: string;
-    /** Attribute speakers with Sortformer; Apple Speech does not diarize. */
+    /** Attribute speakers with the diarization model; Apple Speech does not diarize. */
     appleSpeechDiarize: boolean;
     /** Nemotron decoder build; empty uses the one recommended for this machine. */
     nemotronVariant: NemotronVariant | '';
-    /** Label speakers (Nemotron's speaker branch, Sortformer as fallback). */
+    /** Label speakers (Nemotron's speaker branch, the diarization model as fallback). */
     nemotronDiarize: boolean;
     /** Cohere Transcribe 2 size: `large` (2B) or `nano` (450M, for small machines). */
     cohereVariant: CohereVariant;
-    /** Attribute speakers with Sortformer; Cohere Transcribe does not diarize. */
+    /** Attribute speakers with the diarization model; Cohere Transcribe does not diarize. */
     cohereDiarize: boolean;
     /** ISO 639-1 code for Nemotron, Cohere and cloud speech-to-text; empty detects it. */
     asrLanguage: string;
     /** OpenRouter speech-to-text model for the `cloud` engine. */
     cloudAsrModel: string;
-    /** Attribute speakers with Sortformer for the `cloud` engine. */
+    /** Attribute speakers with the diarization model for the `cloud` engine. */
     cloudAsrDiarize: boolean;
     /**
      * Send OpenRouter requests (speech-to-text and, with the OpenRouter
@@ -93,7 +92,6 @@ const defaultSettings: LLMSettings = {
     transcriptionBackend: 'local',
     localEngine: 'nemotron',
     parakeetModelPath: '',
-    sortformerModelPath: '',
     crisperModel: 'large',
     crisperLanguage: 'en',
     crisperMode: 'verbatim',

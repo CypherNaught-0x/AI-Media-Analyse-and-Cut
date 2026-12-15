@@ -47,7 +47,7 @@ zip = "9.2.2"
 fastrand = "2.3"
 # Exact: 0.3.8 removed DiarizationConfig::callhome() in a patch release, and the
 # release script regenerates the lockfile, so a lockfile-only pin doesn't hold.
-parakeet-rs = { version = "=0.3.4", features = ["sortformer"] }
+parakeet-rs = "=0.3.4"
 # Caption rendering for vertical shorts.
 ab_glyph = "0.2"
 png = "0.17"

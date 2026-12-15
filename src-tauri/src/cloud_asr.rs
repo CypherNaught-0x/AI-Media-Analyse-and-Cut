@@ -8,7 +8,7 @@
 //! Voxtral models are.
 //!
 //! Audio goes up in ~10 minute MP3 chunks (a few MB each, base64 in the JSON
-//! body), three at a time. Speakers come from local Sortformer over the whole
+//! body), three at a time. Speakers come from local diarization over the whole
 //! recording, so labels stay stable across chunks and don't depend on whether
 //! the routed provider can diarize.
 
@@ -22,10 +22,11 @@ use std::time::Duration;
 use tauri::State;
 
 use crate::chunking::{split_audio, AudioChunk};
+use crate::diarization::{diarize, resolve_diarizer};
 use crate::error::AppError;
 use crate::local_asr::{
-    build_transcript_segments, diarize, emit_progress, load_audio_16k_mono,
-    resolve_sortformer_file, speaker_label_for_word, WordWithSpeaker,
+    build_transcript_segments, emit_progress, load_audio_16k_mono, speaker_label_for_word,
+    WordWithSpeaker,
 };
 use crate::run_control::{run_blocking, RunControl};
 use crate::video::TranscriptSegment;
@@ -45,9 +46,8 @@ pub struct CloudAsrOptions {
     pub language: String,
     /// Names and terms to spell right, sent as `keyterms`.
     pub glossary: String,
-    /// Label speakers with Sortformer.
+    /// Label speakers with the diarization model.
     pub diarize: bool,
-    pub sortformer_model_path: String,
 }
 
 /// `{base}/v1/...` for a base URL with or without the `/v1` suffix.
@@ -380,8 +380,8 @@ pub async fn transcribe_with_cloud_asr(
         )));
     }
 
-    let sortformer_file = if options.diarize {
-        Some(resolve_sortformer_file(&window, &options.sortformer_model_path).await?)
+    let diarizer_file = if options.diarize {
+        Some(resolve_diarizer(&window).await?)
     } else {
         None
     };
@@ -440,13 +440,13 @@ pub async fn transcribe_with_cloud_asr(
     let _ = tokio::fs::remove_dir_all(&scratch).await;
     let mut words = outcome?;
 
-    if let (Some(file), false) = (sortformer_file, words.is_empty()) {
+    if let (Some(file), false) = (diarizer_file, words.is_empty()) {
         run_control.ensure_active(run_id)?;
-        let _ = emit_progress(&window, "Running Sortformer diarization...");
+        let _ = emit_progress(&window, "Identifying speakers...");
         let source = audio_file.clone();
         let diarization = run_blocking(move || {
             load_audio_16k_mono(&source)
-                .and_then(|audio| diarize(&file, audio))
+                .and_then(|audio| diarize(&file, &audio))
                 .map_err(|error| format!("{error:#}"))
         })
         .await?;
