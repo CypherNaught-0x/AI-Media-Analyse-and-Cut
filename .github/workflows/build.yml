@@ -34,8 +34,15 @@ jobs:
       # not Ubuntu's 6.1: on 6.1 two vertical render tests get no video frames
       # back (they pass on 8 and 9), a version the app does not ship.
       - name: Install FFmpeg (Linux)
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          curl -fsSL -o /tmp/ffmpeg.tar.xz https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n9.0-latest-linux64-gpl-9.0.tar.xz
+          # BtbN renames its release-branch builds with each FFmpeg version
+          # (n9.0 -> n9.1 broke a pinned name), so take the newest one listed.
+          name=$(gh release view latest -R BtbN/FFmpeg-Builds --json assets --jq '.assets[].name' \
+            | grep -E '^ffmpeg-n[0-9.]+-latest-linux64-gpl-[0-9.]+\.tar\.xz$' | sort -V | tail -1)
+          echo "Using $name"
+          gh release download latest -R BtbN/FFmpeg-Builds -p "$name" -O /tmp/ffmpeg.tar.xz
           mkdir -p "$RUNNER_TEMP/ffmpeg"
           tar -xJf /tmp/ffmpeg.tar.xz -C "$RUNNER_TEMP/ffmpeg" --strip-components=1
           echo "$RUNNER_TEMP/ffmpeg/bin" >> "$GITHUB_PATH"
@@ -129,8 +136,15 @@ jobs:
       # back (they pass on 8 and 9), a version the app does not ship.
       - name: Install FFmpeg (Linux)
         if: startsWith(matrix.platform, 'ubuntu')
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          curl -fsSL -o /tmp/ffmpeg.tar.xz https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n9.0-latest-linux64-gpl-9.0.tar.xz
+          # BtbN renames its release-branch builds with each FFmpeg version
+          # (n9.0 -> n9.1 broke a pinned name), so take the newest one listed.
+          name=$(gh release view latest -R BtbN/FFmpeg-Builds --json assets --jq '.assets[].name' \
+            | grep -E '^ffmpeg-n[0-9.]+-latest-linux64-gpl-[0-9.]+\.tar\.xz$' | sort -V | tail -1)
+          echo "Using $name"
+          gh release download latest -R BtbN/FFmpeg-Builds -p "$name" -O /tmp/ffmpeg.tar.xz
           mkdir -p "$RUNNER_TEMP/ffmpeg"
           tar -xJf /tmp/ffmpeg.tar.xz -C "$RUNNER_TEMP/ffmpeg" --strip-components=1
           echo "$RUNNER_TEMP/ffmpeg/bin" >> "$GITHUB_PATH"
