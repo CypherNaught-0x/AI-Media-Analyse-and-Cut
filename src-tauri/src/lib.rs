@@ -251,6 +251,112 @@ async fn prepare_audio_for_ai(
     .map_err(AppError::from)
 }
 
+/// Duration, frame rate and stream layout of a media file, for the start/end
+/// editor shown before analysis.
+#[tauri::command]
+#[specta::specta]
+async fn probe_media_info(path: String) -> Result<media_probe::MediaInfo, AppError> {
+    run_blocking(move || probe_media(Path::new(&path)))
+        .await
+        .map_err(AppError::from)
+}
+
+/// File name for the analysis audio cut to `start..end` seconds. Whole
+/// milliseconds keep it stable for the same range across runs.
+fn analysis_range_file_name(start: f64, end: f64) -> String {
+    let ms = |seconds: f64| (seconds * 1000.0).round() as u64;
+    format!("analysis_range_{}_{}.ogg", ms(start), ms(end))
+}
+
+/// Re-encodes `start..end` seconds of `input` to Opus at `output`, via a
+/// temporary file so a cancelled run never leaves a truncated cut behind.
+fn cut_audio_range(
+    input: &Path,
+    output: &Path,
+    start: f64,
+    end: f64,
+    run: Option<(u64, &RunControl)>,
+) -> Result<(), String> {
+    let partial = output.with_extension("partial.ogg");
+    let mut command = FfmpegCommand::new();
+    command
+        .args(["-ss", &format!("{start:.3}")])
+        .input(input.to_str().unwrap())
+        .args([
+            "-y",
+            "-vn",
+            "-t",
+            &format!("{:.3}", end - start),
+            "-c:a",
+            "libopus",
+            "-b:a",
+            "96k",
+        ])
+        .output(partial.to_str().unwrap());
+    run_ffmpeg(
+        command,
+        FfmpegTask {
+            operation: "cut the analysis audio to the chosen range",
+            input,
+            output: Some(&partial),
+            run,
+        },
+        |_| {},
+    )?;
+    std::fs::rename(&partial, output)
+        .map_err(|e| format_path_io_error("finalize the cut analysis audio", output, &e))
+}
+
+/// Cuts the prepared analysis audio (`audio_path`, from
+/// [`prepare_audio_for_ai`]) down to `start..end` seconds of the original
+/// timeline, so only the part the user kept gets analyzed. The cut sits next
+/// to the full extraction in the media cache and is reused for the same range.
+/// Re-encodes rather than stream-copies: copying cuts Ogg at page boundaries,
+/// which would shift every timestamp by up to a second.
+#[tauri::command]
+#[specta::specta]
+async fn cut_analysis_audio(
+    run_id: u64,
+    audio_path: String,
+    start: f64,
+    end: f64,
+    run_control: State<'_, RunControl>,
+) -> Result<AudioInfo, AppError> {
+    run_control.ensure_active(run_id)?;
+    if !(start.is_finite() && end.is_finite() && start >= 0.0 && end > start) {
+        return Err(AppError::failed(format!(
+            "Invalid analysis range {start:.3}s to {end:.3}s"
+        )));
+    }
+    let input = PathBuf::from(&audio_path);
+    let parent = input
+        .parent()
+        .ok_or_else(|| AppError::failed("Analysis audio has no parent folder"))?;
+    let output_path = parent.join(analysis_range_file_name(start, end));
+    let run_control = run_control.inner().clone();
+    run_blocking(move || {
+        if !output_path.exists() {
+            cut_audio_range(
+                &input,
+                &output_path,
+                start,
+                end,
+                Some((run_id, &run_control)),
+            )?;
+        }
+        let size = std::fs::metadata(&output_path)
+            .map_err(|e| format_path_io_error("read the cut analysis audio", &output_path, &e))?
+            .len();
+        Ok(AudioInfo {
+            path: output_path.to_string_lossy().to_string(),
+            size,
+            duration: end - start,
+        })
+    })
+    .await
+    .map_err(AppError::from)
+}
+
 /// Transcode `source_path` into a seekable `<stem>_preview.m4a` sitting next to
 /// it, purely for in-app playback preview.
 ///
@@ -1527,6 +1633,8 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             begin_run,
             cancel_current_run,
             init_ffmpeg,
+            probe_media_info,
+            cut_analysis_audio,
             prepare_audio_for_ai,
             prepare_preview_audio,
             cached_preview_audio,
@@ -1674,5 +1782,39 @@ mod ipc_binding_tests {
             expected == actual,
             "src/bindings.ts is out of date with the Tauri commands; run `just bindings`"
         );
+    }
+}
+
+#[cfg(test)]
+mod analysis_range_tests {
+    use super::*;
+
+    #[test]
+    fn range_file_name_uses_whole_milliseconds() {
+        assert_eq!(
+            analysis_range_file_name(12.0404, 3540.5),
+            "analysis_range_12040_3540500.ogg"
+        );
+    }
+
+    #[test]
+    fn cuts_exactly_the_requested_range() {
+        let tmp = tempfile::tempdir().unwrap();
+        let source = tmp.path().join("analysis.ogg");
+        let status = std::process::Command::new("ffmpeg")
+            .args(["-hide_banner", "-loglevel", "error", "-y"])
+            .args(["-f", "lavfi", "-i", "sine=frequency=440:duration=10"])
+            .args(["-c:a", "libopus"])
+            .arg(&source)
+            .status()
+            .expect("ffmpeg must be on PATH for this test");
+        assert!(status.success());
+
+        let cut = tmp.path().join(analysis_range_file_name(2.5, 7.25));
+        cut_audio_range(&source, &cut, 2.5, 7.25, None).unwrap();
+
+        let duration = probe_media(&cut).unwrap().duration_seconds.unwrap();
+        assert!((duration - 4.75).abs() < 0.05, "cut lasts {duration}s");
+        assert!(!cut.with_extension("partial.ogg").exists());
     }
 }

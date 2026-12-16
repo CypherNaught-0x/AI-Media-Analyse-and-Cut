@@ -20,6 +20,7 @@ function mountPanel(localEngine: LocalEngine = 'parakeet') {
             speakerCount: null,
             removeFillerWords: false,
             trimSilence: true,
+            reviewAnalysisRange: true,
         },
     });
 }

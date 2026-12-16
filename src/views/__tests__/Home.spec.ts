@@ -121,6 +121,8 @@ function buildSession(inputPath = '/tmp/source.mp4'): EditSessionV1 {
             speakerCount: 2,
             removeFillerWords: true,
             trimSilence: false,
+            reviewAnalysisRange: true,
+            analysisRange: null,
             speakerOrder: ['Speaker 1'],
             lastAnalyzedSettings: {
                 context: 'saved context',
@@ -421,6 +423,101 @@ describe('Home.vue', () => {
         });
         expect(emptySidecarWrites).toHaveLength(0);
         vi.mocked(invoke).mockImplementation(defaultInvoke);
+    });
+
+    describe('start/end editor before analysis', () => {
+        const localSession = () => {
+            const session = buildSession();
+            session.transcriptWorkspace.settingsSnapshot.transcriptionBackend = 'local';
+            return session;
+        };
+
+        async function startRun(rangeInvoke: (cmd: string) => unknown) {
+            const { invoke } = await import('@tauri-apps/api/core');
+            const defaultInvoke = vi.mocked(invoke).getMockImplementation()!;
+            vi.mocked(invoke).mockImplementation((cmd, args) => {
+                const handled = rangeInvoke(cmd);
+                if (handled !== undefined) return Promise.resolve(handled);
+                return defaultInvoke(cmd, args);
+            });
+            localStorage.setItem('home-edit-session-v1', JSON.stringify(localSession()));
+            const wrapper = mount(Home, { global: { plugins: [router] } });
+            await flushPromises();
+            const run = (
+                wrapper.vm as unknown as { processFile: () => Promise<void> }
+            ).processFile();
+            await flushPromises();
+            const restore = () => vi.mocked(invoke).mockImplementation(defaultInvoke);
+            return { wrapper, run, invoke: vi.mocked(invoke), restore };
+        }
+
+        const backend = (cmd: string): unknown => {
+            switch (cmd) {
+                case 'begin_run':
+                    return 7;
+                case 'prepare_audio_for_ai':
+                    return { path: '/cache/analysis.ogg', size: 1, duration: 600 };
+                case 'prepare_preview_audio':
+                    return '/cache/analysis_preview.m4a';
+                case 'probe_media_info':
+                    return {
+                        durationSeconds: 600,
+                        video: { codec: 'h264', width: 1920, height: 1080, fps: 25 },
+                        audio: null,
+                    };
+                case 'detect_silence':
+                    return [
+                        { start: 0, end: 12, duration: 12 },
+                        { start: 590, end: 600, duration: 10 },
+                    ];
+                case 'cut_analysis_audio':
+                    return { path: '/cache/analysis_range.ogg', size: 1, duration: 578.6 };
+                case 'transcribe_with_parakeet':
+                    return [{ start: '00:01.000', end: '00:03.000', speaker: 'S1', text: 'Hi' }];
+                default:
+                    return undefined;
+            }
+        };
+
+        it('transcribes only the confirmed range and maps times back onto the source', async () => {
+            const { wrapper, run, invoke, restore } = await startRun(backend);
+
+            expect(document.querySelector('[data-testid="range-trim-dialog"]')).not.toBeNull();
+            document.querySelector<HTMLButtonElement>('[data-testid="range-confirm"]')!.click();
+            await run;
+            await flushPromises();
+
+            const cut = invoke.mock.calls.find(([cmd]) => cmd === 'cut_analysis_audio');
+            const { start, end } = cut![1] as { start: number; end: number };
+            expect(start).toBeCloseTo(11.7);
+            expect(end).toBeCloseTo(590.3);
+            const transcribe = invoke.mock.calls.find(
+                ([cmd]) => cmd === 'transcribe_with_parakeet',
+            );
+            expect((transcribe![1] as { audioPath: string }).audioPath).toBe(
+                '/cache/analysis_range.ogg',
+            );
+            const vm = wrapper.vm as unknown as { segments: { start: string; end: string }[] };
+            expect(vm.segments[0].start).toBe('00:12.700');
+            expect(vm.segments[0].end).toBe('00:14.700');
+            restore();
+        });
+
+        it('stops before transcribing when the editor is cancelled', async () => {
+            const { wrapper, run, invoke, restore } = await startRun(backend);
+
+            document.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click();
+            await run;
+            await flushPromises();
+
+            const commandsCalled = invoke.mock.calls.map(([cmd]) => cmd);
+            expect(commandsCalled).not.toContain('cut_analysis_audio');
+            expect(commandsCalled).not.toContain('transcribe_with_parakeet');
+            expect((wrapper.vm as unknown as { status: string }).status).toBe(
+                'Analysis cancelled.',
+            );
+            restore();
+        });
     });
 
     it('shows a missing-media warning for restored sessions with an invalid source path', async () => {

@@ -26,6 +26,7 @@ const props = defineProps<{
     speakerCount: number | null;
     removeFillerWords: boolean;
     trimSilence: boolean;
+    reviewAnalysisRange: boolean;
 }>();
 
 defineEmits<{
@@ -37,6 +38,7 @@ defineEmits<{
     (e: 'update:speakerCount', value: number | null): void;
     (e: 'update:removeFillerWords', value: boolean): void;
     (e: 'update:trimSilence', value: boolean): void;
+    (e: 'update:reviewAnalysisRange', value: boolean): void;
     (e: 'invalid-selection', message: string): void;
     (e: 'save-session'): void;
     (e: 'load-session'): void;
@@ -123,6 +125,7 @@ const analyzeNote = computed<{ tone: 'muted' | 'warning'; text: string } | null>
                         :speakerCount="speakerCount"
                         :removeFillerWords="removeFillerWords"
                         :trimSilence="trimSilence"
+                        :reviewAnalysisRange="reviewAnalysisRange"
                         @update:transcriptionBackend="$emit('update:transcriptionBackend', $event)"
                         @update:localEngine="$emit('update:localEngine', $event)"
                         @update:context="$emit('update:context', $event)"
@@ -130,6 +133,7 @@ const analyzeNote = computed<{ tone: 'muted' | 'warning'; text: string } | null>
                         @update:speakerCount="$emit('update:speakerCount', $event)"
                         @update:removeFillerWords="$emit('update:removeFillerWords', $event)"
                         @update:trimSilence="$emit('update:trimSilence', $event)"
+                        @update:reviewAnalysisRange="$emit('update:reviewAnalysisRange', $event)"
                     />
                 </section>
             </div>

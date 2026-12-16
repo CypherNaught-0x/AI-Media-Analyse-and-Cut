@@ -29,6 +29,7 @@ const baseProps = {
     speakerCount: null,
     removeFillerWords: false,
     trimSilence: true,
+    reviewAnalysisRange: true,
 };
 
 function mountPanel(props: Partial<typeof baseProps> = {}) {

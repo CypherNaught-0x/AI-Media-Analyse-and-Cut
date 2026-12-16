@@ -7,6 +7,20 @@ export const commands = {
 	beginRun: () => __TAURI_INVOKE<number>("begin_run"),
 	cancelCurrentRun: () => __TAURI_INVOKE<null>("cancel_current_run"),
 	initFfmpeg: () => __TAURI_INVOKE<string>("init_ffmpeg"),
+	/**
+	 *  Duration, frame rate and stream layout of a media file, for the start/end
+	 *  editor shown before analysis.
+	 */
+	probeMediaInfo: (path: string) => __TAURI_INVOKE<MediaInfo>("probe_media_info", { path }),
+	/**
+	 *  Cuts the prepared analysis audio (`audio_path`, from
+	 *  [`prepare_audio_for_ai`]) down to `start..end` seconds of the original
+	 *  timeline, so only the part the user kept gets analyzed. The cut sits next
+	 *  to the full extraction in the media cache and is reused for the same range.
+	 *  Re-encodes rather than stream-copies: copying cuts Ogg at page boundaries,
+	 *  which would shift every timestamp by up to a second.
+	 */
+	cutAnalysisAudio: (runId: number, audioPath: string, start: number | null, end: number | null) => __TAURI_INVOKE<AudioInfo>("cut_analysis_audio", { runId, audioPath, start, end }),
 	prepareAudioForAi: (runId: number, inputPath: string) => __TAURI_INVOKE<AudioInfo>("prepare_audio_for_ai", { runId, inputPath }),
 	/**
 	 *  Transcode `source_path` into a seekable `<stem>_preview.m4a` sitting next to
@@ -177,6 +191,13 @@ export type AudioInfo = {
 	path: string,
 	size: number,
 	duration: number,
+};
+
+export type AudioStreamInfo = {
+	codec: string,
+	sampleRate: number,
+	/**  Channel layout as ffmpeg names it, e.g. "mono", "stereo", "5.1". */
+	channels: string,
 };
 
 /**  A transcript word on the source timeline, for burned-in captions. */
@@ -466,6 +487,13 @@ export type Intensity = "off" | "chill" | "punchy" | "hyper";
 export type LlmConfig = {
 	baseUrl: string,
 	model: string,
+};
+
+export type MediaInfo = {
+	/**  Container duration in seconds, when ffmpeg reports one. */
+	durationSeconds: number | null,
+	video: VideoStreamInfo | null,
+	audio: AudioStreamInfo | null,
 };
 
 /**  Models an endpoint offers, for the model picker in Settings. */
@@ -795,6 +823,20 @@ export type VerticalRequest = {
 	looped: boolean[],
 	/**  The user's word on faces: ignored ones, named ones. */
 	faces?: FaceOverride[],
+};
+
+export type VideoStreamInfo = {
+	codec: string,
+	/**  Coded size, before rotation is applied. */
+	width: number,
+	height: number,
+	fps: number | null,
+	pixFmt: string,
+	/**
+	 *  Clockwise rotation a player applies on display (0, 90, 180 or 270),
+	 *  e.g. 90 for portrait phone footage stored as landscape.
+	 */
+	rotation: number,
 };
 
 /**  Words `from..=to` (indices into the clip's words) to cut, and why. */

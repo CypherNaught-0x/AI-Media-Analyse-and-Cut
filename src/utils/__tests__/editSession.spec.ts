@@ -13,6 +13,19 @@ describe('editSession', () => {
         expect(session.clipWorkspace).toEqual(createDefaultClipWorkspaceState());
     });
 
+    it('keeps a valid analysis range and drops a malformed one', () => {
+        const load = (analysisRange: unknown) =>
+            normalizeEditSession({
+                version: 1,
+                transcriptWorkspace: { inputPath: '/tmp/a.mp4', analysisRange },
+            })?.transcriptWorkspace;
+
+        expect(load({ start: 12.5, end: 600 })?.analysisRange).toEqual({ start: 12.5, end: 600 });
+        expect(load({ start: 600, end: 12.5 })?.analysisRange).toBeNull();
+        expect(load(undefined)?.analysisRange).toBeNull();
+        expect(load(undefined)?.reviewAnalysisRange).toBe(true);
+    });
+
     it('normalizes partial session payloads with defaults', () => {
         const normalized = normalizeEditSession({
             version: 1,

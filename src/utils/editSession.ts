@@ -1,3 +1,4 @@
+import { normalizeAnalysisRange } from './analysisRange';
 import { normalizeFaceOverrides, normalizeFaceSearch, normalizeShortClips } from './shortClips';
 import type {
     ClipWorkspaceState,
@@ -89,6 +90,8 @@ export function createDefaultTranscriptWorkspaceState(): TranscriptWorkspaceStat
         speakerCount: null,
         removeFillerWords: false,
         trimSilence: true,
+        reviewAnalysisRange: true,
+        analysisRange: null,
         speakerOrder: [],
         lastAnalyzedSettings: createDefaultLastAnalyzedSettings(),
         rawParakeetSegments: [],
@@ -123,6 +126,8 @@ const TRANSCRIPT_WORKSPACE_KEYS = [
     'speakerCount',
     'removeFillerWords',
     'trimSilence',
+    'reviewAnalysisRange',
+    'analysisRange',
     'speakerOrder',
     'lastAnalyzedSettings',
     'rawParakeetSegments',
@@ -186,6 +191,11 @@ function normalizeTranscriptWorkspace(
     return {
         ...defaults,
         ...raw,
+        reviewAnalysisRange:
+            typeof raw.reviewAnalysisRange === 'boolean'
+                ? raw.reviewAnalysisRange
+                : defaults.reviewAnalysisRange,
+        analysisRange: normalizeAnalysisRange(raw.analysisRange),
         lastAnalyzedSettings: {
             ...defaults.lastAnalyzedSettings,
             ...(isRecord(raw.lastAnalyzedSettings) ? raw.lastAnalyzedSettings : {}),

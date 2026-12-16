@@ -202,6 +202,29 @@ export function setupDemoMode() {
                 return true;
             case 'begin_run':
                 return 1;
+            // Up to the start/end editor; the placeholder media is 61 s long.
+            case 'prepare_audio_for_ai':
+                return { path: '/demo/analysis.ogg', size: 1, duration: 61 };
+            case 'prepare_preview_audio':
+                return '/demo/analysis_preview.m4a';
+            case 'probe_media_info':
+                return {
+                    durationSeconds: 61,
+                    video: {
+                        codec: 'h264',
+                        width: 1280,
+                        height: 720,
+                        fps: 25,
+                        pixFmt: 'yuv420p',
+                        rotation: 0,
+                    },
+                    audio: null,
+                };
+            case 'detect_silence':
+                return [
+                    { start: 0, end: 1.6, duration: 1.6 },
+                    { start: 58.8, end: 61, duration: 2.2 },
+                ];
             case 'select_clips':
                 return DEMO_CLIPS;
             case 'plan_vertical_clips': {

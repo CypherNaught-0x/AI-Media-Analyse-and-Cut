@@ -16,6 +16,7 @@ const props = defineProps<{
     speakerCount: number | null;
     removeFillerWords: boolean;
     trimSilence: boolean;
+    reviewAnalysisRange: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -26,6 +27,7 @@ const emit = defineEmits<{
     (e: 'update:speakerCount', value: number | null): void;
     (e: 'update:removeFillerWords', value: boolean): void;
     (e: 'update:trimSilence', value: boolean): void;
+    (e: 'update:reviewAnalysisRange', value: boolean): void;
 }>();
 
 const contextTextarea = ref<HTMLTextAreaElement | null>(null);
@@ -331,6 +333,13 @@ onMounted(() => {
                 description="Removes long pauses from the audio before it is transcribed."
                 :model-value="trimSilence"
                 @update:model-value="emit('update:trimSilence', $event)"
+            />
+            <SettingsSwitchRow
+                test-id="review-analysis-range"
+                title="Set start and end first"
+                description="Before transcribing, shows where the recording starts and ends so you can cut off the rest, frame by frame."
+                :model-value="reviewAnalysisRange"
+                @update:model-value="emit('update:reviewAnalysisRange', $event)"
             />
         </div>
     </div>

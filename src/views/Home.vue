@@ -15,6 +15,7 @@ import { useRouter } from 'vue-router';
 import ViralClipsGenerator from '../components/ViralClipsGenerator.vue';
 import PodcastGenerator from '../components/PodcastGenerator.vue';
 import ErrorOverlay from '../components/ErrorOverlay.vue';
+import RangeTrimDialog from '../components/RangeTrimDialog.vue';
 import HomeSourcePanel from '../components/HomeSourcePanel.vue';
 import TranscriptWorkspacePanel from '../components/TranscriptWorkspacePanel.vue';
 import { resetWorkspaceNav, useWorkspaceNav } from '../composables/useWorkspaceNav';
@@ -49,6 +50,12 @@ import {
 } from '../utils/editSession';
 
 import { adjustSegmentsWithOffsets } from '../utils/transcriptOffsets';
+import {
+    isWholeFile,
+    shiftOffsets,
+    suggestAnalysisRange,
+    type AnalysisRange,
+} from '../utils/analysisRange';
 import { appendFileNameSuffix } from '../utils/filePath';
 import { commands } from '../bindings';
 import { errorMessage } from '../utils/appError';
@@ -140,6 +147,9 @@ const targetLanguage = ref('');
 const isTranslating = ref(false);
 const removeFillerWords = ref(false);
 const trimSilence = ref(true);
+const reviewAnalysisRange = ref(true);
+/** Seconds of the source the last analysis ran on; null for the whole file. */
+const analysisRange = ref<AnalysisRange | null>(null);
 
 const speakerCount = ref<number | null>(null);
 const context = ref('');
@@ -234,6 +244,7 @@ function currentParakeetCacheKey(): string {
     return JSON.stringify({
         inputPath: inputPath.value,
         trimSilence: trimSilence.value,
+        analysisRange: analysisRange.value,
         // The raw local transcript depends on the engine and its options, not
         // on which LLM stage runs afterwards — so switching between local and
         // the hybrids reuses the cache instead of re-transcribing.
@@ -376,6 +387,8 @@ const transcriptWorkspaceState = computed<TranscriptWorkspaceState>(() => ({
     speakerCount: speakerCount.value,
     removeFillerWords: removeFillerWords.value,
     trimSilence: trimSilence.value,
+    reviewAnalysisRange: reviewAnalysisRange.value,
+    analysisRange: analysisRange.value,
     speakerOrder: speakerOrder.value,
     lastAnalyzedSettings: lastAnalyzedSettings.value,
     rawParakeetSegments: rawParakeetSegments.value,
@@ -500,6 +513,8 @@ function resetTranscriptWorkspaceState() {
     speakerCount.value = null;
     removeFillerWords.value = false;
     trimSilence.value = true;
+    // A range belongs to one recording; the review preference carries over.
+    analysisRange.value = null;
     speakerOrder.value = [];
     lastAnalyzedSettings.value = createDefaultLastAnalyzedSettings();
     rawParakeetSegments.value = [];
@@ -523,6 +538,8 @@ function applyTranscriptWorkspace(state: TranscriptWorkspaceState) {
     speakerCount.value = state.speakerCount;
     removeFillerWords.value = state.removeFillerWords;
     trimSilence.value = state.trimSilence;
+    reviewAnalysisRange.value = state.reviewAnalysisRange;
+    analysisRange.value = state.analysisRange;
     speakerOrder.value = state.speakerOrder;
     lastAnalyzedSettings.value = state.lastAnalyzedSettings;
     rawParakeetSegments.value = state.rawParakeetSegments ?? [];
@@ -625,6 +642,8 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
+    // Release a run still waiting on the start/end editor.
+    closeRangeDialog(null);
     if (unlistenProgress) {
         unlistenProgress();
         unlistenProgress = null;
@@ -1247,6 +1266,71 @@ async function transcribeWithBuiltInEngine(
             );
 }
 
+// ---- Start/end editor: the run waits on the dialog's answer. ----
+interface RangeDialogState {
+    mediaPath: string;
+    hasVideo: boolean;
+    duration: number;
+    fps: number | null;
+    initial: AnalysisRange;
+    suggested: AnalysisRange;
+    silences: SilenceInterval[];
+}
+const rangeDialog = ref<RangeDialogState | null>(null);
+let resolveRangeDialog: ((range: AnalysisRange | null) => void) | null = null;
+
+function closeRangeDialog(range: AnalysisRange | null) {
+    rangeDialog.value = null;
+    const resolve = resolveRangeDialog;
+    resolveRangeDialog = null;
+    resolve?.(range);
+}
+
+/**
+ * Suggests where the recording starts and ends (from silence at either end)
+ * and lets the user adjust it. Resolves to the confirmed range, or null when
+ * the user cancels.
+ */
+async function chooseAnalysisRange(runId: number, audio: AudioInfo): Promise<AnalysisRange | null> {
+    const duration = audio.duration;
+    if (!(duration > 0)) return { start: 0, end: 0 };
+
+    status.value = 'Finding where the recording starts and ends...';
+    const [info, silences] = await Promise.all([
+        commands.probeMediaInfo(inputPath.value).catch((error) => {
+            console.warn('Media probe failed; previewing without frame rate.', error);
+            return null;
+        }),
+        commands.detectSilence(runId, audio.path, null).catch((error) => {
+            if (isRunCancelled(error)) throw error;
+            console.warn('Silence detection failed; suggesting the whole file.', error);
+            return [] as SilenceInterval[];
+        }),
+    ]);
+    assertActiveRun(runId);
+
+    const suggested = suggestAnalysisRange(silences, duration);
+    // Re-analysing the same recording starts from the range used last time.
+    const previous = analysisRange.value;
+    const initial =
+        previous && previous.end <= duration + 0.01 ? { ...previous } : { ...suggested };
+    const hasVideo = !!info?.video;
+    rangeDialog.value = {
+        // WebKit can't play many audio codecs; the m4a preview always plays.
+        mediaPath: hasVideo ? inputPath.value : extractedAudioPath.value || inputPath.value,
+        hasVideo,
+        duration,
+        fps: info?.video?.fps ?? null,
+        initial,
+        suggested,
+        silences,
+    };
+    status.value = 'Set where the analysis starts and ends.';
+    return new Promise((resolve) => {
+        resolveRangeDialog = resolve;
+    });
+}
+
 async function processFile() {
     // Starting a run supersedes the backend's current one, so never start a
     // second job while one is in flight.
@@ -1317,13 +1401,45 @@ async function processFile() {
             extractedAudioPath.value = '';
         }
 
+        // The part of the recording to analyse: confirmed in the start/end
+        // editor, or the whole file.
+        let range: AnalysisRange | null = null;
+        if (reviewAnalysisRange.value) {
+            const chosen = await chooseAnalysisRange(runId, audioInfo);
+            if (!chosen) {
+                status.value = 'Analysis cancelled.';
+                return;
+            }
+            range = isWholeFile(chosen, audioInfo.duration) ? null : chosen;
+        }
+        analysisRange.value = range;
+
+        let sourceAudioPath = audioInfo.path;
+        if (range) {
+            status.value = `Cutting the audio to ${formatTime(range.start)} - ${formatTime(range.end)}...`;
+            try {
+                const cut = await commands.cutAnalysisAudio(
+                    runId,
+                    audioInfo.path,
+                    range.start,
+                    range.end,
+                );
+                assertActiveRun(runId);
+                sourceAudioPath = cut.path;
+            } catch (error) {
+                failStage('Cutting the audio to the chosen range', error);
+                return;
+            }
+        }
+        const analyzedSeconds = range ? range.end - range.start : audioInfo.duration;
+
         let processedAudio: ProcessedAudio;
         if (trimSilence.value) {
             status.value = 'Removing silence...';
             try {
                 processedAudio = await commands.removeSilence(
                     runId,
-                    audioInfo.path,
+                    sourceAudioPath,
                     null /* default minimum silence */,
                 );
                 assertActiveRun(runId);
@@ -1334,7 +1450,7 @@ async function processFile() {
             console.log(`Found ${processedAudio.silence_intervals.length} silence intervals.`);
         } else {
             processedAudio = {
-                path: audioInfo.path,
+                path: sourceAudioPath,
                 silence_intervals: [],
                 offsets: [{ min_time: 0.0, offset: 0.0 }],
             };
@@ -1342,8 +1458,12 @@ async function processFile() {
 
         // Use processed audio for upload/analysis
         const analysisAudioPath = processedAudio.path;
+        // Maps analysis-audio time back onto the source: removed silence plus
+        // the cut-off beginning.
+        const timelineOffsets = shiftOffsets(processedAudio.offsets, range?.start ?? 0);
+        const needsTimelineOffsets = trimSilence.value || !!range;
 
-        const estimatedTime = estimateTime('analysis', audioInfo.duration);
+        const estimatedTime = estimateTime('analysis', analyzedSeconds);
         const pipelineLabel = isLlmOnlyBackend.value
             ? 'Analyzing with AI'
             : workspaceSettings.value.transcriptionBackend === 'hybrid'
@@ -1364,7 +1484,7 @@ async function processFile() {
                         runId,
                         analysisAudioPath,
                         true,
-                        processedAudio.offsets,
+                        timelineOffsets,
                     );
                 } catch (error) {
                     failStage('AI analysis request', error);
@@ -1444,8 +1564,8 @@ async function processFile() {
                     nextSegments = localSegments;
                 }
 
-                if (trimSilence.value) {
-                    nextSegments = adjustSegmentsWithOffsets(nextSegments, processedAudio.offsets);
+                if (needsTimelineOffsets) {
+                    nextSegments = adjustSegmentsWithOffsets(nextSegments, timelineOffsets);
                 }
             }
         } finally {
@@ -1453,7 +1573,7 @@ async function processFile() {
         }
 
         const duration = (Date.now() - startTime) / 1000;
-        logExecution('analysis', audioInfo.duration, duration);
+        logExecution('analysis', analyzedSeconds, duration);
 
         assertActiveRun(runId);
         segments.value = nextSegments;
@@ -1629,6 +1749,7 @@ function updateProcessing(processing: boolean) {
                     :speakerCount="speakerCount"
                     :removeFillerWords="removeFillerWords"
                     :trimSilence="trimSilence"
+                    :reviewAnalysisRange="reviewAnalysisRange"
                     @update:inputPath="inputPath = $event"
                     @update:transcriptionBackend="workspaceSettings.transcriptionBackend = $event"
                     @update:localEngine="workspaceSettings.localEngine = $event"
@@ -1637,6 +1758,7 @@ function updateProcessing(processing: boolean) {
                     @update:speakerCount="speakerCount = $event"
                     @update:removeFillerWords="removeFillerWords = $event"
                     @update:trimSilence="trimSilence = $event"
+                    @update:reviewAnalysisRange="reviewAnalysisRange = $event"
                     @invalid-selection="updateStatus"
                     @save-session="sessionPersistence.handleSaveSession"
                     @load-session="sessionPersistence.handleLoadSession"
@@ -1720,6 +1842,20 @@ function updateProcessing(processing: boolean) {
             :progressEtaSeconds="progressEtaSeconds"
             :isCancelling="isCancelling"
             @cancel="cancelCurrentRun"
+        />
+
+        <RangeTrimDialog
+            v-if="rangeDialog"
+            open
+            :media-path="rangeDialog.mediaPath"
+            :has-video="rangeDialog.hasVideo"
+            :duration="rangeDialog.duration"
+            :fps="rangeDialog.fps"
+            :initial-range="rangeDialog.initial"
+            :suggested-range="rangeDialog.suggested"
+            :silences="rangeDialog.silences"
+            @confirm="closeRangeDialog"
+            @cancel="closeRangeDialog(null)"
         />
 
         <ErrorOverlay

@@ -247,6 +247,10 @@ export interface TranscriptWorkspaceState {
     speakerCount: number | null;
     removeFillerWords: boolean;
     trimSilence: boolean;
+    /** Show the start/end editor before each analysis. */
+    reviewAnalysisRange: boolean;
+    /** Seconds of the source the last analysis ran on; null for the whole file. */
+    analysisRange: { start: number; end: number } | null;
     speakerOrder: string[];
     lastAnalyzedSettings: LastAnalyzedSettings;
     rawParakeetSegments: TranscriptSegment[];

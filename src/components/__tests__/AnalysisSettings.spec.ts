@@ -21,6 +21,7 @@ function mountPanel(overrides: Overrides = {}) {
             speakerCount: null,
             removeFillerWords: false,
             trimSilence: true,
+            reviewAnalysisRange: true,
             ...overrides,
         },
     });
@@ -40,6 +41,7 @@ describe('AnalysisSettings.vue', () => {
                 speakerCount: 2,
                 removeFillerWords: false,
                 trimSilence: true,
+                reviewAnalysisRange: true,
             },
         });
 
