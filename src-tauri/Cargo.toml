@@ -83,3 +83,7 @@ harness = false
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-updater = "~2.14.1"
+
+# BtbN's and johnvansickle's Linux FFmpeg builds ship as .tar.xz.
+[target.'cfg(target_os = "linux")'.dependencies]
+xz2 = "0.1"

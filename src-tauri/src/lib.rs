@@ -1,6 +1,5 @@
 use crate::error::AppError;
 use ffmpeg_sidecar::command::ffmpeg_is_installed;
-use ffmpeg_sidecar::download::auto_download;
 use ffmpeg_sidecar::event::FfmpegEvent;
 use ffmpeg_sidecar::paths::{ffmpeg_path, sidecar_path};
 #[allow(unused_imports)]
@@ -15,10 +14,14 @@ fn describe_ffmpeg_lookup() -> String {
     let sidecar = sidecar_path()
         .map(|path| path.display().to_string())
         .unwrap_or_else(|_| "<unavailable>".to_string());
+    let managed = ffmpeg_install::managed_dir()
+        .map(|dir| format!(", in the app's FFmpeg folder '{}',", dir.display()))
+        .unwrap_or_default();
 
     format!(
-        "FFmpeg executable was not found. Expected either a sidecar binary at '{}' or an 'ffmpeg' executable on PATH (resolved command path: '{}').",
+        "FFmpeg executable was not found. Expected either a sidecar binary at '{}'{} or an 'ffmpeg' executable on PATH (resolved command path: '{}').",
         sidecar,
+        managed,
         resolved_path.display()
     )
 }
@@ -58,30 +61,30 @@ pub(crate) fn format_path_io_error(operation: &str, path: &Path, err: &std::io::
 
 #[tauri::command]
 #[specta::specta]
-async fn init_ffmpeg() -> Result<String, AppError> {
-    // Probing spawns ffmpeg and the fallback downloads a build; both block.
-    run_blocking(init_ffmpeg_blocking)
-        .await
-        .map_err(AppError::from)
-}
-
-fn init_ffmpeg_blocking() -> Result<String, String> {
-    if ffmpeg_is_installed() {
+async fn init_ffmpeg(app: tauri::AppHandle) -> Result<String, AppError> {
+    // Probing spawns ffmpeg; keep it off the async runtime.
+    if run_blocking(|| Ok(ffmpeg_is_installed())).await? {
         info!("FFmpeg is already installed.");
         return Ok("FFmpeg is already installed.".to_string());
     }
 
-    // Try to download
-    if let Err(e) = auto_download() {
-        warn!("FFmpeg auto_download failed: {}", e);
-        // We continue, maybe it's already there but not in PATH
+    let report = |message: String| {
+        let _ = app.emit("progress", serde_json::json!({ "message": message }));
+    };
+    match ffmpeg_install::install(report).await {
+        Ok(path) => {
+            return Ok(format!("FFmpeg downloaded to {}.", path.display()));
+        }
+        Err(e) => warn!("FFmpeg download failed: {e:#}"),
     }
 
-    if ffmpeg_is_installed() {
-        info!("FFmpeg downloaded successfully.");
-        return Ok("FFmpeg downloaded successfully.".to_string());
-    }
+    run_blocking(init_ffmpeg_from_current_dir)
+        .await
+        .map_err(AppError::from)
+}
 
+/// Last resort for a manually unpacked FFmpeg next to the working directory.
+fn init_ffmpeg_from_current_dir() -> Result<String, String> {
     // Fallback: Add current dir to PATH if ffmpeg is there
     let current_dir = std::env::current_dir().map_err(|e| e.to_string())?;
     let filename = if cfg!(windows) {
@@ -356,6 +359,7 @@ mod face_identity;
 mod face_tracks;
 mod faces;
 pub(crate) mod ffmpeg;
+mod ffmpeg_install;
 mod frames;
 pub mod gemini;
 mod helper_process;
@@ -1603,6 +1607,13 @@ pub fn run() {
             });
         })
         .setup(|app| {
+            // Look for FFmpeg in the app's own folder (outside the bundle, so
+            // updates keep it) and in package-manager folders a GUI launch
+            // does not get on PATH.
+            match app.path().app_local_data_dir() {
+                Ok(dir) => ffmpeg_install::configure_lookup(dir.join("ffmpeg")),
+                Err(e) => warn!("No app data dir for FFmpeg: {e}"),
+            }
             // Derived preview audio lives in the media cache.
             if let Ok(root) = media_cache::cache_root(app.handle()) {
                 let _ = std::fs::create_dir_all(&root);

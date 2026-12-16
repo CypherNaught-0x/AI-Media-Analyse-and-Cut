@@ -111,6 +111,7 @@ dependencies = [
  "time",
  "tokio",
  "transcribe-cpp",
+ "xz2",
  "zip",
 ]
 
