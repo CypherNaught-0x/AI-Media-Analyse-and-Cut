@@ -371,6 +371,7 @@ mod media_protocol;
 mod model_download;
 mod morph;
 mod nemotron;
+mod onnx;
 mod parakeet;
 mod path_guard;
 mod pauses;

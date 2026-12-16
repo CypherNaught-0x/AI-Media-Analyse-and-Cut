@@ -370,9 +370,11 @@ pub(crate) fn model_root(window: &tauri::Window, subdirectory: &str) -> Result<P
 /// default of 4 intra-op threads left speed on the table; half the logical
 /// cores, clamped to 4..=8, matched the fastest measured setting (8+ threads
 /// gained nothing).
-pub(crate) fn onnx_execution_config() -> ExecutionConfig {
+pub(crate) fn onnx_execution_config() -> Result<ExecutionConfig> {
     let logical = std::thread::available_parallelism().map_or(4, |n| n.get());
-    ExecutionConfig::default().with_intra_threads((logical / 2).clamp(4, 8))
+    Ok(ExecutionConfig::default()
+        .with_environment(crate::onnx::environment().map_err(|e| anyhow!(e))?)
+        .with_intra_threads((logical / 2).clamp(4, 8)))
 }
 
 #[cfg(test)]

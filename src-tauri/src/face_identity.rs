@@ -50,7 +50,7 @@ impl FaceEmbedder {
         let threads = std::thread::available_parallelism()
             .map_or(4, |n| n.get())
             .clamp(1, 4);
-        let session = Session::builder()
+        let session = Session::builder(&crate::onnx::environment()?)
             .and_then(|builder| Ok(builder.with_intra_threads(threads)?))
             .and_then(|mut builder| builder.commit_from_file(model))
             .map_err(|e| format!("Failed to load the face recognition model: {e}"))?;

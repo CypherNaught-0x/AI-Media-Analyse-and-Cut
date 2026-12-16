@@ -178,13 +178,13 @@ fn word_boundaries_blocking(
         .with_context(|| format!("Failed to load audio '{}'", audio_file.display()))?;
 
     emit_progress(window, "Loading Parakeet TDT for split-point detection...")?;
-    let mut parakeet = ParakeetTDT::from_pretrained(parakeet_dir, Some(onnx_execution_config()))
+    let mut parakeet = ParakeetTDT::from_pretrained(parakeet_dir, Some(onnx_execution_config()?))
         .with_context(|| {
-            format!(
-                "Failed to load Parakeet TDT model directory '{}'",
-                parakeet_dir.display()
-            )
-        })?;
+        format!(
+            "Failed to load Parakeet TDT model directory '{}'",
+            parakeet_dir.display()
+        )
+    })?;
 
     let words = transcribe_words(window, &mut parakeet, &audio, check)
         .context("Parakeet transcription failed")?;
@@ -243,7 +243,7 @@ pub async fn transcribe_with_parakeet(
         check()?;
         emit_progress(&window, "Loading Parakeet TDT...")?;
         let mut parakeet =
-            ParakeetTDT::from_pretrained(parakeet_dir, Some(onnx_execution_config()))
+            ParakeetTDT::from_pretrained(parakeet_dir, Some(onnx_execution_config()?))
                 .with_context(|| {
                     format!(
                         "Failed to load Parakeet TDT model directory '{}'",
@@ -279,6 +279,10 @@ mod profiling {
     #[cfg(feature = "profile-coreml")]
     use parakeet_rs::ExecutionProvider;
     use std::time::Instant;
+
+    fn model_config() -> ModelConfig {
+        ModelConfig::default().with_environment(crate::onnx::environment().unwrap())
+    }
 
     fn models_dir() -> PathBuf {
         std::env::var_os("PARAKEET_PROFILE_MODELS")
@@ -355,11 +359,9 @@ mod profiling {
 
         for entry in std::env::var("PARAKEET_COMPARE_DIRS").unwrap().split(',') {
             let (name, dir) = entry.split_once('=').unwrap();
-            let mut model = ParakeetTDT::from_pretrained(
-                dir,
-                Some(ModelConfig::default().with_intra_threads(8)),
-            )
-            .unwrap();
+            let mut model =
+                ParakeetTDT::from_pretrained(dir, Some(model_config().with_intra_threads(8)))
+                    .unwrap();
             let started = Instant::now();
             let mut words = Vec::new();
             for chunk in audio.chunks(120 * SAMPLE_RATE) {
@@ -403,14 +405,14 @@ mod profiling {
             .map(|threads| {
                 (
                     format!("cpu x{threads}"),
-                    ModelConfig::default().with_intra_threads(threads),
+                    model_config().with_intra_threads(threads),
                 )
             })
             .collect();
         #[cfg(feature = "profile-coreml")]
         configs.push((
             "coreml".into(),
-            ModelConfig::default().with_execution_provider(ExecutionProvider::CoreML),
+            model_config().with_execution_provider(ExecutionProvider::CoreML),
         ));
 
         for (name, config) in configs {

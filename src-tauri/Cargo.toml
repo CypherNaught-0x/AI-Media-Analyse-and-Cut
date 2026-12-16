@@ -45,14 +45,15 @@ tauri-plugin-log = "2.10.1"
 log = "0.4.29"
 zip = "9.2.2"
 fastrand = "2.3"
-# Exact: 0.3.8 removed DiarizationConfig::callhome() in a patch release, and the
-# release script regenerates the lockfile, so a lockfile-only pin doesn't hold.
-parakeet-rs = "=0.3.4"
+# Exact: it has broken its API in patch releases before, and the release script
+# regenerates the lockfile, so a lockfile-only pin doesn't hold. 0.5.0 is the
+# first release on ort rc.15, which Rust 1.100+'s build-script layout needs.
+parakeet-rs = "=0.5.0"
 # Caption rendering for vertical shorts.
 ab_glyph = "0.2"
 png = "0.17"
 # Same version and features parakeet-rs uses; for face detection.
-ort = { version = "=2.0.0-rc.13", default-features = false, features = ["std", "ndarray"] }
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "ndarray"] }
 hound = "3.5.1"
 # Cohere Transcribe 2. Builds transcribe.cpp + ggml from source (needs CMake)
 # and links it statically; `metal` only takes effect on Apple targets. Exact:
